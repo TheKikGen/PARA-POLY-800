@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PARA/POLY-800 — Poly-800 model plugin</title>
+<style>
+  :root { --bg:#000; --ink:#f2f2f2; --dim:#8a8a8a; --led:#ff2a1a; --green:#27d65f; --teal:#5ff5e8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"DIN Alternate","Helvetica Neue",Arial,sans-serif; letter-spacing:.5px; }
+  main { max-width:980px; margin:0 auto; padding:40px 16px 60px; }
+  h1 { font-size:46px; margin:0 0 6px; font-weight:700; font-style:italic; font-family:Futura,"Avenir Next","Helvetica Neue",Arial,sans-serif; letter-spacing:2px; }
+  h1 .p { color:var(--green); } h1 .s { color:var(--green); } h1 .x { font-size:24px; }
+  .sub { color:var(--dim); letter-spacing:4px; font-size:13px; margin-bottom:28px; }
+  img.shot { width:100%; border:1px solid #333; display:block; margin-bottom:10px; }
+  .cap { color:var(--dim); font-size:12px; letter-spacing:3px; margin:0 0 22px; }
+  .dl { display:inline-block; margin:20px 0 8px; padding:12px 22px; border:1px solid var(--ink); color:var(--ink); text-decoration:none; letter-spacing:3px; font-size:14px; }
+  .dl:hover { background:var(--ink); color:#000; }
+  h2 { font-size:18px; letter-spacing:8px; margin:42px 0 16px; font-weight:600; }
+  h2 small { letter-spacing:3px; color:var(--dim); font-weight:400; font-size:12px; margin-left:10px; }
+  .demo { border:1px solid #444; padding:14px 16px; margin-bottom:12px; }
+  .demo b { letter-spacing:3px; } .demo span { color:var(--dim); font-size:13px; margin-left:10px; }
+  audio { width:100%; margin-top:10px; }
+  p, li { color:#cfcfcf; line-height:1.6; }
+  ul { padding-left:20px; } li b { color:var(--ink); }
+  table { border-collapse:collapse; width:100%; margin:8px 0 6px; font-size:14px; }
+  td, th { border:1px solid #333; padding:8px 10px; text-align:left; vertical-align:top; color:#cfcfcf; }
+  th { color:var(--ink); letter-spacing:2px; font-weight:600; font-size:13px; }
+  a { color:var(--ink); }
+  .foot { color:#666; font-size:12px; letter-spacing:2px; margin-top:40px; }
+</style></head>
+<body><main>
+  <h1><span class="p">PARA</span><span class="s">/</span>POLY-800</h1>
+  <div class="sub">POLY-800 MODEL · 0.0.1 ALPHA · CLAP · VST3 · AU · MACOS · WINDOWS</div>
+  <img class="shot" src="media/para-poly-800.png" alt="PARA/POLY-800 panel">
+  <div class="cap">PARA/POLY-800 — THE ORIGINAL INSTRUMENT</div>
+  <img class="shot" src="media/para-poly-800ex.png" alt="PARA/POLY-800EX panel">
+  <div class="cap">PARA/POLY-800EX — THE GENETICALLY MODIFIED ONE</div>
+  <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases">DOWNLOAD 0.0.1 ALPHA · MACOS · WINDOWS</a>
+  <p>A model of the Korg Poly-800, built side by side with a real unit: the DCOs, the envelopes, the filter, the MG,
+     the noise and the chorus measured on the hardware and matched in the code — not designed by ear.
+     macOS 11+ (Apple Silicon and Intel): CLAP + VST3 + AU in one installer · Windows 10 / 11 (x64): VST3 + CLAP.
+     <a href="https://github.com/mtzvfilm/PARA-POLY-800">Source and details on GitHub.</a></p>
+
+  <h2>TWO PLUGINS</h2>
+  <p><b>PARA/POLY-800</b> is the Poly-800 and nothing else: 8 DCO voices (4 in DOUBLE), one paraphonic filter with its
+     own envelope, DEG1 / DEG2 / DEG3, MG, noise and chorus, the original's layout and red displays. Import your
+     Poly-800 tape dumps (WAV) or Poly-800 MkII SysEx and they play as on the unit.</p>
+  <p><b>PARA/POLY-800EX</b> is the genetically modified Poly-800: it does things the original never could, while the
+     filter and the core of the sound — the measured DCOs, envelopes, VCF and chorus — stay exactly the same engine.
+     What EX adds:</p>
+  <table>
+    <tr><th></th><th>PARA/POLY-800</th><th>PARA/POLY-800EX</th></tr>
+    <tr><td>voices</td><td>8, or 4 in DOUBLE</td><td>8 also in DOUBLE (16 DCOs)</td></tr>
+    <tr><td>filter</td><td>one paraphonic VCF + DEG3 for all voices</td><td>PARA as the original, or POLY: a VCF and a DEG3 per voice</td></tr>
+    <tr><td>voice mode</td><td>poly</td><td>poly · mono · unison (2–8 voices, detune, stereo width) · portamento</td></tr>
+    <tr><td>tuning</td><td>one master clock, as the unit</td><td>voice spread and drift (0–10)</td></tr>
+    <tr><td>modulation</td><td>MG (triangle) on DCO / VCF, joystick</td><td>MG2 = the original MG, syncable to the host tempo · MG1: a second MG with TRI / SQU / SAW / SINE / S&amp;H, sync, delay, DCO1 / DCO2 / VCF / amplitude (tremolo)</td></tr>
+    <tr><td>effects</td><td>chorus</td><td>chorus · delay (tape / BBD / digital) · reverb (plate / hall / cloud with shimmer)</td></tr>
+    <tr><td>factory banks</td><td>A</td><td>A, and B built on MG1</td></tr>
+  </table>
+
+  <h2>MEASURED, NOT GUESSED <small>ENGINE VS THE REAL POLY-800</small></h2>
+  <p>Every block was checked against recordings of the unit. A few of the comparison charts:</p>
+  <img class="shot" src="media/charts/dco_heatmap_square.png" alt="DCO harmonic level error">
+  <div class="cap">DCO — HARMONIC LEVEL ERROR ENGINE VS UNIT, EVERY FOOTAGE AND MIX, C2–C6 (TARGET 0.1 DB, LIMIT 0.7 DB)</div>
+  <img class="shot" src="media/charts/dco_square16_c4.png" alt="DCO waveform and harmonics">
+  <div class="cap">DCO — WAVEFORM AND HARMONICS, UNIT AND ENGINE ON TOP OF EACH OTHER (SQUARE 16', C4)</div>
+  <img class="shot" src="media/charts/deg_stages.png" alt="Envelope stages">
+  <div class="cap">ENVELOPES — ATTACK AND RELEASE OVER ALL 32 VALUES, SUSTAIN LEVELS, STAGE COMBINATIONS (UNIT SOLID, ENGINE DASHED)</div>
+  <img class="shot" src="media/charts/vcf_cutoff.png" alt="VCF cutoff law">
+  <div class="cap">VCF — RESPONSE OVER THE CUTOFF RANGE AND THE MEASURED CUTOFF LAW</div>
+  <img class="shot" src="media/charts/vcf_resonance.png" alt="VCF resonance">
+  <div class="cap">VCF — RESONANCE 0..15 AT SIX CUTOFFS, MEASURED ON THE UNIT</div>
+  <img class="shot" src="media/charts/drift.png" alt="Pitch drift">
+  <div class="cap">PITCH — 8 VOICES HELD FOR 90 S: ONE MASTER CLOCK, ALL VOICES DRIFT TOGETHER</div>
+
+  <h2>POLY-800 <small>PARA/POLY-800 · KORG FACTORY SOUNDS</small></h2>
+  <p>The Poly-800's own factory programs, loaded from the factory tape, played on the plain plugin: no extensions, no
+     effects, no external processing.</p>
+  <div class="demo"><b>FACTORY 11</b><span>strings · two detuned DCOs per voice, chorus</span><audio controls preload="none" src="media/audio/p01_factory_11.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 16</b><span>pad · slow chords, chorus</span><audio controls preload="none" src="media/audio/p02_factory_16.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 33</b><span>slow strings · soft attack, long release</span><audio controls preload="none" src="media/audio/p03_factory_33.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 36</b><span>resonant pad · resonance, MG vibrato</span><audio controls preload="none" src="media/audio/p04_factory_36.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 13</b><span>brass · filter envelope sweep</span><audio controls preload="none" src="media/audio/p05_factory_13.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 15</b><span>resonant brass · resonance 14, envelope sweep</span><audio controls preload="none" src="media/audio/p06_factory_15.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 81</b><span>fifths · DCO2 a fifth up, filter envelope</span><audio controls preload="none" src="media/audio/p07_factory_81.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 41</b><span>organ · square + saw, chords and melody</span><audio controls preload="none" src="media/audio/p08_factory_41.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 53</b><span>keys · decaying square and saw</span><audio controls preload="none" src="media/audio/p09_factory_53.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 62</b><span>lead · one DCO, noise</span><audio controls preload="none" src="media/audio/p10_factory_62.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 71</b><span>bass · all footages, filter envelope</span><audio controls preload="none" src="media/audio/p11_factory_71.m4a"></audio></div>
+  <div class="demo"><b>FACTORY 88</b><span>effect · noise, resonance 15, MG on pitch and filter</span><audio controls preload="none" src="media/audio/p12_factory_88.m4a"></audio></div>
+
+  <h2>EX <small>PARA/POLY-800EX · OUR BANKS A AND B</small></h2>
+  <p>Programs from the plugin's own banks, with its built-in effects, no external processing.</p>
+  <div class="demo"><b>A-11 PD WARM PARA</b><span>pad · paraphonic, voice spread and drift, hall</span><audio controls preload="none" src="media/audio/x01_A11_warm_para.m4a"></audio></div>
+  <div class="demo"><b>A-18 PD CATHEDRAL</b><span>pad · cloud reverb with shimmer</span><audio controls preload="none" src="media/audio/x02_A18_cathedral.m4a"></audio></div>
+  <div class="demo"><b>A-21 ST STRINGS 800</b><span>strings · detuned DCOs, chorus, hall</span><audio controls preload="none" src="media/audio/x03_A21_strings_800.m4a"></audio></div>
+  <div class="demo"><b>A-31 BR POLY BRASS</b><span>brass · filter envelope, plate</span><audio controls preload="none" src="media/audio/x04_A31_poly_brass.m4a"></audio></div>
+  <div class="demo"><b>A-57 PL POLY RAIN</b><span>pluck · 8 VCFs (true poly), delay, hall</span><audio controls preload="none" src="media/audio/x05_A57_poly_rain.m4a"></audio></div>
+  <div class="demo"><b>A-73 LD SUPER UNISON</b><span>lead · 8-voice unison in stereo, glide, delay</span><audio controls preload="none" src="media/audio/x06_A73_super_unison.m4a"></audio></div>
+  <div class="demo"><b>A-64 BS UNISON FAT</b><span>bass · 4-voice unison</span><audio controls preload="none" src="media/audio/x07_A64_unison_fat.m4a"></audio></div>
+  <div class="demo"><b>A-88 TX DEEP SPACE</b><span>texture · drone, tape delay, cloud reverb</span><audio controls preload="none" src="media/audio/x08_A88_deep_space.m4a"></audio></div>
+  <div class="demo"><b>B-11 PD PULSE PAD</b><span>pad · MG1 square on the amplitude, synced to the tempo</span><audio controls preload="none" src="media/audio/x09_B11_pulse_pad.m4a"></audio></div>
+  <div class="demo"><b>B-33 SY WAH SAW</b><span>synth · MG1 sine on the filter, synced wah</span><audio controls preload="none" src="media/audio/x10_B33_wah_saw.m4a"></audio></div>
+  <div class="demo"><b>B-42 OR LESLIE FAST</b><span>organ · MG1 sine on pitch and amplitude: rotary speaker</span><audio controls preload="none" src="media/audio/x11_B42_leslie_fast.m4a"></audio></div>
+  <div class="demo"><b>B-61 BS WOBBLE</b><span>bass · MG1 sine on the filter, synced wobble</span><audio controls preload="none" src="media/audio/x12_B61_wobble.m4a"></audio></div>
+
+  <div class="foot">DSP BY MTZVFILM · IG: <a href="https://instagram.com/mtzv_film">MTZV_FILM</a></div>
+  <div class="foot">FREE SOFTWARE · GPL-3.0 · INDEPENDENT PROJECT, NOT AFFILIATED WITH OR ENDORSED BY KORG INC. KORG AND POLY-800 ARE TRADEMARKS OF KORG INC.</div>
+</main></body></html>

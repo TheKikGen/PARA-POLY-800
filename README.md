@@ -6,6 +6,10 @@
 
 DSP by **mtzvfilm** · ig: [mtzv_film](https://instagram.com/mtzv_film)
 
+### 🔊 [Listen in the browser](https://mtzvfilm.github.io/PARA-POLY-800/) — 12 Korg factory sounds on PARA/POLY-800, 12 sounds from our banks on PARA/POLY-800EX, measurement charts
+
+![PARA/POLY-800EX](docs/media/para-poly-800ex.png)
+
 Two plugins in one package:
 
 | plugin | what it is |
