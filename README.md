@@ -30,7 +30,8 @@ The engine was built side by side with a real Poly-800, every block calibrated o
 - **MG, noise, chorus, joystick (mod wheel), pitch bend, master-clock drift.**
 
 The plugins contain no Korg code, firmware or factory sounds: banks A (and B in EX) are our own sounds.
-Poly-800 tape dumps (WAV) and Poly-800 MkII SysEx dumps can be imported into the user banks (A..Z, 64 programs each).
+Compatible with Poly-800 tape dumps (WAV) — they play as on the unit — and Poly-800 MkII SysEx dumps (the MkII's
+digital delay and EQ settings are not part of the model): import them into the user banks (A..Z, 64 programs each).
 
 ## Build
 - macOS: `cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build plugin/build`,
