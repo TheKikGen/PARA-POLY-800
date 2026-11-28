@@ -1,0 +1,285 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>PARA/POLY-800</title>
+<style>
+@font-face { font-family:'DSEG14'; src:url(fonts/DSEG14Classic-Regular.woff2) format('woff2'); }   /* DSEG14 Classic, SIL OFL 1.1, app/fonts/DSEG-LICENSE.txt */
+:root { --bg:#000; --chart:#141416; --cell:#0d0d0f; --ink:#e9e9ea; --dim:#8c8c90; --teal:#33b8b2; --amber:#ffa22e; --led:#ff2a1a; --line:#3d3d42;
+        --font:"DIN Alternate","DIN Condensed","Barlow Condensed","Arial Narrow",sans-serif; }
+* { box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:var(--font); color:var(--ink); }
+#stage { position:absolute; left:0; top:0; width:1600px; height:980px; transform-origin:0 0; background:var(--bg); overflow:hidden; }
+#main { display:flex; flex-direction:column; height:100%; padding:0 26px 18px; }
+#top { display:flex; align-items:center; gap:10px; height:64px; border-bottom:1px solid #333; margin-bottom:18px; }
+#top > * { flex:none; } #top .btn { height:28px; display:flex; align-items:center; justify-content:center; padding:0 11px; }
+#lg #lg4 { font-size:19px; letter-spacing:1px; }
+#logo { font-size:24px; letter-spacing:8px; white-space:nowrap; font-style:italic; font-weight:700; display:flex; align-items:center; }
+#lg .lgt text { font-family:'Futura','Avenir Next',sans-serif; font-size:31px; font-weight:700; font-style:italic; letter-spacing:2px; stroke-width:1.3px; paint-order:stroke; }
+#disp { display:flex; align-items:baseline; gap:22px; margin-left:18px; padding:7px 14px 6px; background:#0a0303; border:1px solid #444; font-family:'DSEG14',Menlo,monospace; color:var(--led);
+        text-shadow:0 0 2px #fff6, 0 0 4px rgba(255,80,60,1), 0 0 10px rgba(255,42,26,.9), 0 0 22px rgba(255,30,10,.7), 0 0 40px rgba(255,20,0,.45); }
+#disp .cell { display:grid; white-space:pre; } #disp .cell > span { grid-area:1 / 1; } #disp .ghost { color:rgba(255,42,26,.10); text-shadow:none; }
+#disp .c4 { font-size:22px; } #disp .c16 { font-size:16px; } #pname { text-transform:uppercase; }
+.btn { white-space:nowrap; border:1px solid #bbb; color:var(--ink); padding:6px 11px 5px; font-size:11px; letter-spacing:2px; cursor:pointer; text-transform:uppercase; }
+.btn:hover { background:#1a1a1a; } .btn.on { background:var(--ink); color:#000; }
+#top .btn.arr { width:40px; padding:0; }
+#volwrap { display:flex; align-items:center; gap:12px; margin-left:22px; flex:1 !important; font-size:11px; letter-spacing:2px; }
+#volbox { flex:1; position:relative; display:flex; align-items:center; }
+#volbox::after { content:''; position:absolute; left:calc(83.33% - 0.5px); top:50%; width:1px; height:12px; margin-top:-6px; background:var(--ink); pointer-events:none; }   /* 0 dB */
+#volsl { -webkit-appearance:none; appearance:none; width:100%; height:1px; background:var(--ink); outline:none; }
+#volsl::-webkit-slider-thumb { -webkit-appearance:none; width:10px; height:18px; background:var(--bg); border:1px solid var(--ink); cursor:ew-resize; }
+/* parameter chart (Poly-800 layout) */
+#chart { background:#030404; border:1px solid #222; border-radius:6px; padding:12px 12px 10px; display:flex; flex-direction:column; gap:12px;
+         box-shadow:inset 0 0 30px rgba(0,0,0,.9); background-image:repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px); }
+.red { --vc:#ff4a3a; --vg:rgba(255,64,48,.75); } .yel { --vc:#ffd03a; --vg:rgba(255,200,50,.7); }
+.prow { display:flex; gap:10px; justify-content:center; }
+.grp { display:flex; flex-direction:column; }
+.cells { display:flex; gap:2px; justify-content:center; }
+.grp.wide .gname { min-width:110px; } .grp.wider .gname { min-width:150px; }
+.gname { margin-bottom:4px; background:#04110f; border:1px solid rgba(60,240,225,.35); color:#5ff5e8; font-size:16px; font-weight:800; letter-spacing:4px; text-align:center; padding:3px 0 2px;
+         text-shadow:0 0 3px #5ff5e8, 0 0 9px rgba(60,240,225,.8), 0 0 20px rgba(60,240,225,.45); box-shadow:inset 0 0 12px rgba(60,240,225,.12), 0 0 10px rgba(60,240,225,.15); }
+.pc { width:66px; background:transparent; border:1px solid #141416; display:flex; flex-direction:column; align-items:center; padding:5px 2px 6px; cursor:pointer; }
+
+.pc .lb { font-size:12.5px; letter-spacing:1px; color:#7ff7ec; text-shadow:0 0 2px #7ff7ec, 0 0 7px rgba(60,240,225,.8), 0 0 16px rgba(60,240,225,.45); height:28px; text-align:center; line-height:11px; display:flex; align-items:center; }
+.pc .vv { font-family:'DSEG14',Menlo,monospace; font-size:24px; color:var(--vc); width:52px; text-align:right; padding:4px 2px 2px; margin:2px 0 6px;
+          text-shadow:0 0 2px #fff8, 0 0 4px var(--vc), 0 0 10px var(--vg), 0 0 22px var(--vg), 0 0 36px var(--vg); }
+.pc .lb.big { font-size:19px; letter-spacing:0; }
+.pc .vv .tx { font-size:15px; letter-spacing:1px; } .pc .vv svg { filter:drop-shadow(0 0 2px var(--vc)) drop-shadow(0 0 7px var(--vg)) drop-shadow(0 0 16px var(--vg)); margin-top:3px; }
+.pc .vv:has(svg), .pc .vv:has(.tx) { text-align:center; width:auto; min-width:52px; }
+.sd .pc .vv { font-family:'DSEG14',Menlo,monospace; color:var(--led); background:#0a0303; border:1px solid #444; display:grid; justify-items:end; align-items:center;
+   padding:4px 6px 3px; width:auto; min-width:52px; font-size:20px; text-shadow:0 0 2px #fff6, 0 0 4px rgba(255,80,60,1), 0 0 10px rgba(255,42,26,.9), 0 0 22px rgba(255,30,10,.7), 0 0 40px rgba(255,20,0,.45); }
+.sd .pc .vv > span { grid-area:1 / 1; white-space:pre; } .sd .pc .vv .gh { color:rgba(255,42,26,.10); text-shadow:none; }
+.sd .pc .vv .tx { font-size:20px; }
+.sd.ylw .pc .vv { color:#ffc42e; text-shadow:0 0 2px #fff6, 0 0 4px rgba(255,210,80,1), 0 0 10px rgba(255,190,40,.9), 0 0 22px rgba(255,170,20,.7), 0 0 40px rgba(255,150,0,.45); }
+.sd.ylw .pc .vv .gh { color:rgba(255,196,46,.10); text-shadow:none; }
+.sd.blu .pc .vv { color:#4fb4ff; text-shadow:0 0 2px #fff6, 0 0 4px rgba(90,180,255,1), 0 0 10px rgba(60,160,255,.9), 0 0 22px rgba(40,130,255,.7), 0 0 40px rgba(20,110,255,.45); }
+.sd.blu .pc .vv .gh { color:rgba(79,180,255,.10); text-shadow:none; }
+.sd.grn .pc .vv { color:#5dff7a; text-shadow:0 0 2px #fff6, 0 0 4px rgba(110,255,140,1), 0 0 10px rgba(70,255,110,.9), 0 0 22px rgba(40,240,90,.7), 0 0 40px rgba(20,220,70,.45); }
+.sd.grn .pc .vv .gh { color:rgba(93,255,122,.09); text-shadow:none; }
+.sd.org .pc .vv { color:#ff8c1a; text-shadow:0 0 2px #fff6, 0 0 4px rgba(255,150,50,1), 0 0 10px rgba(255,130,20,.9), 0 0 22px rgba(255,110,0,.7), 0 0 40px rgba(255,90,0,.45); }
+.sd.org .pc .vv .gh { color:rgba(255,140,26,.10); text-shadow:none; }
+.sd .pc .vv .wv { display:inline-grid; } .sd .pc .vv .wv svg { grid-area:1/1; overflow:visible; }
+.sd .pc .vv svg.wg { filter:none !important; }
+.sd .pc .vv svg.wl { filter:none !important; overflow:visible; } .r1 .pc .vv svg { color:var(--led); filter:drop-shadow(0 0 2px rgba(255,80,60,.9)) drop-shadow(0 0 7px rgba(255,42,26,.75)) drop-shadow(0 0 16px rgba(255,30,10,.45)); margin:0; }
+.sd .pc .vv .ic { justify-self:center; display:flex; align-items:center; }
+.sd .pc { width:auto !important; min-width:62px; padding-left:4px; padding-right:4px; height:100px; } .sd .pc .vv { width:auto; min-width:0; font-size:20px; padding:4px 6px 3px; } .sd .pc .ud { display:flex; gap:4px; margin-top:auto; } .pc .ud span { border:1px solid #888; color:var(--ink); width:24px; height:18px; display:flex; align-items:center; justify-content:center; padding:0; box-sizing:border-box; cursor:pointer; } .pc .ud svg { display:block; }
+.pc .ud span:hover { background:#2a2a2e; } .pc.na { opacity:.45; }
+/* drawers (as PRO8) */
+.drawer { position:absolute; top:64px; bottom:0; right:0; width:420px; background:#000; border-left:1px solid var(--line); transform:translateX(102%); transition:transform .16s; z-index:20; display:flex; flex-direction:column; }
+.drawer.on { transform:none; }
+.drawer h3 { margin:16px 18px 8px; font-size:13px; letter-spacing:5px; font-weight:normal; color:var(--ink); }
+#ptabs { display:grid; grid-template-columns:repeat(13, 1fr); gap:4px; margin:0 18px 8px; }
+#ptabs span { text-align:center; padding:4px 0 3px; font-size:11px; border:1px solid #444; color:#666; cursor:pointer; }
+#ptabs span.has { color:var(--ink); border-color:#888; } #ptabs span.on { background:var(--ink); color:#000; border-color:var(--ink); }
+#plist div.empty { color:#444; } #plist div.psel { outline:1px solid var(--ink); outline-offset:-1px; }
+#psearch { margin:0 18px 10px; padding:7px 9px; background:#000; border:1px solid #555; color:var(--ink); font-family:var(--font); font-size:12px; letter-spacing:1px; text-transform:uppercase; }
+.pact { display:flex; gap:6px; margin:0 18px 12px; } .pact .btn { flex:1; text-align:center; }
+.psave { display:flex; gap:6px; margin:8px 18px 8px; }
+#pnm { flex:1; padding:6px 9px; background:#000; border:1px solid #555; color:var(--ink); font-family:var(--font); font-size:12px; letter-spacing:1px; text-transform:uppercase; }
+#toast { margin:0 18px 12px; min-height:14px; font-size:11px; letter-spacing:1px; color:var(--led); }
+#plist { flex:1; overflow:auto; padding:0 10px 14px; }
+#plist div { padding:6px 10px; font-size:13px; letter-spacing:1px; cursor:pointer; display:flex; gap:12px; text-transform:uppercase; }
+#plist div span { color:var(--dim); width:44px; font-family:Menlo,monospace; font-size:11px; }
+#plist div:hover { background:#151515; } #plist div.on { background:var(--ink); color:#000; } #plist div.on span { color:#000; }
+.srow { display:flex; align-items:center; justify-content:space-between; margin:0 18px 12px; min-height:16px; }
+.sl { font-size:12px; letter-spacing:2px; } .sv { font-family:Menlo,monospace; font-size:12px; color:var(--dim); }
+.hs { -webkit-appearance:none; appearance:none; flex:1; height:1px; background:var(--ink); outline:none; margin:8px 0; }
+.hs::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:22px; background:#000; border:1px solid var(--ink); cursor:ew-resize; }
+.seg { display:flex; border:1px solid #bbb; flex:1; flex-wrap:wrap; }
+.seg div { flex:1; text-align:center; padding:7px 6px 6px; font-size:12px; letter-spacing:2px; cursor:pointer; color:var(--dim); white-space:nowrap; }
+.seg div + div { border-left:1px solid #444; } .seg div.on { background:var(--ink); color:#000; }
+@keyframes vfd { 0%,100% { opacity:1; filter:brightness(1); } 7% { opacity:.965; } 8% { opacity:1; } 41% { opacity:.985; filter:brightness(1.025); }
+  42% { opacity:1; filter:brightness(1); } 63% { opacity:.975; } 64.5% { opacity:1; } 88% { opacity:.99; filter:brightness(.985); } }
+.sd .pc .vv { animation:vfd 5.3s infinite steps(1, end); }
+#foot { position:absolute; z-index:15; left:26px; right:26px; bottom:6px; display:flex; justify-content:space-between; font-size:10px; letter-spacing:2px; color:#666; pointer-events:none; }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><filter id="glw" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="b1"/><feFlood flood-color="#ff503c" flood-opacity="1"/><feComposite in2="b1" operator="in" result="g1"/><feGaussianBlur in="SourceAlpha" stdDeviation="5.0" result="b2"/><feFlood flood-color="#ff2a1a" flood-opacity="0.9"/><feComposite in2="b2" operator="in" result="g2"/><feGaussianBlur in="SourceAlpha" stdDeviation="11.0" result="b3"/><feFlood flood-color="#ff1e0a" flood-opacity="0.7"/><feComposite in2="b3" operator="in" result="g3"/><feGaussianBlur in="SourceAlpha" stdDeviation="20.0" result="b4"/><feFlood flood-color="#ff1400" flood-opacity="0.45"/><feComposite in2="b4" operator="in" result="g4"/><feMerge><feMergeNode in="g4"/><feMergeNode in="g3"/><feMergeNode in="g2"/><feMergeNode in="g1"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs></svg><div id="stage"><div id="main">
+<div id="top">
+  <span id="logo"><svg id="lg" height="38" width="360" style="overflow:visible;vertical-align:middle">
+    <defs><linearGradient id="lgF" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#27d65f"/><stop offset=".5" stop-color="#27d65f"/><stop offset=".5" stop-color="#27d65f" stop-opacity="0"/><stop offset="1" stop-color="#27d65f" stop-opacity="0"/></linearGradient>
+          <linearGradient id="lgS" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#27d65f"/><stop offset=".5" stop-color="#27d65f"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
+    <g class="lgt"><text id="lg1" y="30" fill="#27d65f" stroke="#27d65f">PARA</text><text id="lg2" y="30" fill="url(#lgF)" stroke="url(#lgS)">/</text><text id="lg3" y="30" fill="none" stroke="#ffffff">POLY-800</text><text id="lg4" y="30" fill="none" stroke="#ffffff">EX</text></g>
+  </svg></span>
+  <div id="disp"><span class="cell c4"><span class="ghost">~~~~</span><span id="led">P-11</span></span><span class="cell c16"><span class="ghost">~~~~~~~~~~~~~~~~</span><span id="pname"></span></span></div>
+  <span class="btn arr" id="pdn"><svg width="9" height="10" viewBox="0 0 9 10"><path d="M8,0 L8,10 L0,5 Z" fill="currentColor"/></svg></span><span class="btn arr" id="pup"><svg width="9" height="10" viewBox="0 0 9 10"><path d="M1,0 L1,10 L9,5 Z" fill="currentColor"/></svg></span>
+  <span class="btn" id="bankb">Bank</span><span class="btn" id="presb">Presets</span><span class="btn" id="initb">Init</span><span class="btn" id="setb">Settings</span><span class="btn" id="panicb">Panic</span>
+  <div id="volwrap"><span>VOLUME</span><div id="volbox"><input type="range" id="volsl" min="-30" max="6" step="0.1" value="0"></div></div>
+</div>
+<div id="chart"><div class="prow" id="row1"></div><div class="prow" id="row3"></div><div class="prow" id="row2"></div><div class="prow" id="row4"></div><div class="prow" id="row5"></div></div>
+<div id="foot"><span>VER. 0.0.1 ALPHA</span><span>DSP BY MTZVFILM · IG: MTZV_FILM</span></div>
+</div>
+<div class="drawer" id="pdrawer">
+  <h3>BANK</h3>
+  <div id="ptabs"></div>
+  <div class="pact"><span class="btn" id="impb">Import WAV / SysEx</span></div>
+  <h3>PRESET</h3>
+  <input id="psearch" placeholder="SEARCH">
+  <div id="plist"></div>
+  <div class="psave"><input id="pnm" maxlength="16" placeholder="NAME"><span class="btn" id="psv">Save</span></div>
+  <div class="pact"><span class="btn" id="pdel">Delete</span></div>
+  <div id="toast"></div>
+</div>
+<div class="drawer" id="sdrawer">
+  <h3>TUNING</h3>
+  <div class="srow"><span class="sl">MASTER TUNE</span><span class="sv" id="v_tune"></span></div>
+  <div class="srow"><input type="range" class="hs" id="s_tune" min="4150" max="4650" step="1"></div>
+  <div class="srow"><div class="seg" id="tunes"><div data-v="4400">A = 440</div></div></div>
+</div>
+</div>
+<script src="presets_native.js"></script><script src="variant.js"></script>
+<script>
+const PURE_V=(typeof PURE!=='undefined')&&PURE;   // POLY-800 build: the unit only (no voice modes, MG1, sync, delay / reverb), red displays
+const post=m=>{try{window.webkit.messageHandlers.ab.postMessage(m)}catch(e){console.log(m)}};
+// ---- parameter definitions: [panel no, key, label, display min, display max, range text, raw->display, display->raw]
+const id=[v=>v,v=>v], p1=[v=>v+1,v=>v-1], inv=[v=>1-v,v=>1-v];
+const P=(no,k,lb,mn,mx,rg,map=id,fmt=null,w=66)=>({no,k,lb,mn,mx,rg,map,fmt,w});
+const FT=r=>'', LV=n=>`${n}\n▲▼\n0`;
+function segWave(kind){   // 3 segment cells (w 15, h 24, gap 2): t b lu ll ru rl d (diagonal bottom-left -> top-right)
+  const W=16,H=26,G=3,th=3.4,c=(x0,seg)=>{const m=H/2,x1=x0+W;const P={t:[[x0+2,1],[x1-2,1],[x1-3.5,1+th],[x0+3.5,1+th]],b:[[x0+3.5,H-1-th],[x1-3.5,H-1-th],[x1-2,H-1],[x0+2,H-1]],
+    lu:[[x0+1,2],[x0+1+th,3.5],[x0+1+th,m-1.5],[x0+1,m-0.5]],ll:[[x0+1,m+0.5],[x0+1+th,m+1.5],[x0+1+th,H-3.5],[x0+1,H-2]],
+    ru:[[x1-1,2],[x1-1,m-0.5],[x1-1-th,m-1.5],[x1-1-th,3.5]],rl:[[x1-1,m+0.5],[x1-1,H-2],[x1-1-th,H-3.5],[x1-1-th,m+1.5]],
+    d:[[x0+1+th+1.5,H-2-th-1],[x1-1-th-2.5,2+th+1],[x1-1-th-1,2+th+2.5],[x0+1+th+3,H-2-th+0.5]]}[seg];return P.map(q=>q.join(',')).join(' ')};
+  const all=['t','b','lu','ll','ru','rl','d'], lit=kind==='saw'?[['d','ru','rl'],['d','ru','rl'],['d','ru','rl']]:[['lu','ll','t','ru','rl'],['b','ru','rl'],['t','ru','rl']];
+  let g='',f='';for(let i=0;i<3;i++){const x0=i*(W+G);for(const sg of all){const poly=`<polygon points="${c(x0,sg)}"/>`;if(lit[i].includes(sg))f+=poly;else g+=poly}}
+  const sv=(cl,body)=>`<svg class="${cl}" viewBox="0 0 ${3*W+2*G} ${H}" width="${3*W+2*G}" height="${H}">${body}</svg>`;
+  return `<span class="wv">${sv('wg',`<g fill="currentColor" opacity=".1">${g}</g>`)}${sv('wl',`<g fill="currentColor">${f}</g>`)}</span>`}
+const SQ='<svg viewBox="0 0 40 20" width="34" height="17" class="wl"><path d="M2,17 L2,3 L20,3 L20,17 L38,17 L38,3" fill="none" stroke="currentColor" stroke-width="3.6" filter="url(#glw)"/></svg>';
+const SW='<svg viewBox="0 0 40 20" width="34" height="17" class="wl"><path d="M2,17 L20,3 L20,17 L38,3 L38,17" fill="none" stroke="currentColor" stroke-width="3.6" filter="url(#glw)"/></svg>';
+const T=(arr)=>v=>`<span class="tx">${arr[v]}</span>`, OCTF=T({1:'LOW',2:'MID',3:'HIGH'}), MODEF=T({1:'WHOLE',2:'DOUBLE'}), ONF=T({0:'OFF',1:'ON'}), WAVF=v=>v===2?SW:SQ;
+const FTP=(no,k,lb)=>P(no,k,lb,0,1,'',id,ONF);
+const MGWF=T({0:'TRI',1:'SQU',2:'SAW',3:'SINE',4:'S/H'});
+const KBDF=T({0:'OFF',1:'HALF',2:'FULL'}), POLF=T({1:'DOWN',2:'UP'}), TRGF=T({1:'SINGLE',2:'MULTI'});
+const ROW1=[['DCO1',[P(11,'dco1_oct','OCTAVE',1,3,'',p1,OCTF,74),P(12,'dco1_wave','WAVE-\nFORM',1,2,'',p1,WAVF),FTP(13,'dco1_16',"16'"),FTP(14,'dco1_8',"8'"),FTP(15,'dco1_4',"4'"),FTP(16,'dco1_2',"2'"),P(17,'dco1_level','LEVEL',0,31,LV(31))]],
+ ['MODE',[P(18,'double','DCO',1,2,'',p1,MODEF,96)]],
+ ['DCO2',[P(21,'dco2_oct','OCTAVE',1,3,'',p1,OCTF,74),P(22,'dco2_wave','WAVE-\nFORM',1,2,'',p1,WAVF),FTP(23,'dco2_16',"16'"),FTP(24,'dco2_8',"8'"),FTP(25,'dco2_4',"4'"),FTP(26,'dco2_2',"2'"),P(27,'dco2_level','LEVEL',0,31,LV(31)),P(31,'interval','INTERVAL',0,12,LV(12)),P(32,'detune','DETUNE',0,3,LV(3))]],
+ ['NOISE',[P(33,'noise','LEVEL',0,15,LV(15))]],
+ ['VCF',[P(41,'cutoff','CUTOFF',0,99,LV(99)),P(42,'resonance','RESO-\nNANCE',0,15,LV(15)),P(43,'kbd_track','KBD\nTRACK',0,2,'',id,KBDF),P(44,'eg_polarity','POLARITY',1,2,'',p1,POLF),P(45,'eg_int','EG INT',0,15,LV(15)),P(46,'eg_trig','TRIGGER',1,2,'',p1,TRGF)]],
+ ['CHORUS',[P(48,'chorus_off','ON/OFF',0,1,'',inv,ONF)]]];
+const DEG=(n,b,nm)=>[nm,['attack','decay','break','slope','sustain','release'].map((s,i)=>P(b+i,`deg${n}_${s}`,['ATTACK','DECAY','BREAK P.','SLOPE','SUSTAIN','RELEASE'][i],0,31,LV(31)))];
+const ROW2=[DEG(1,51,'DEG1 (FOR DCO1)'),DEG(2,61,'DEG2 (FOR DCO2)'),DEG(3,71,'DEG3 (FOR VCF & NOISE)'),
+ [PURE_V?'MG':'MG2',[...(PURE_V?[]:[P(0,'v_mgsync','SYNC',0,1,'',id,ONF)]),P(81,'mg_freq','FREQ',0,15,LV(15)),P(82,'mg_delay','DELAY',0,15,LV(15)),P(83,'mg_dco','DCO',0,15,LV(15)),P(84,'mg_vcf','VCF',0,15,LV(15))]]];
+const VMF=T({0:'POLY',1:'MONO',2:'UNI'}), VCFF=T({0:'PARA',1:'POLY'});
+const VOICE=['VOICE',[P(0,'v_mode','MODE',0,2,'',id,VMF),P(0,'v_vcf','VOICE\nTYPE',0,1,'',id,VCFF),P(0,'v_spread','SPREAD',0,10,''),P(0,'v_drift','DRIFT',0,10,''),
+ P(0,'v_porta','PORTA',0,10,''),P(0,'v_unin','UNI\nVOICES',2,8,''),P(0,'v_udet','UNI\nDETUNE',0,10,''),P(0,'v_uwid','UNI\nWIDTH',0,10,'')]];
+const MG1=['MG1',[P(0,'v_mg1sync','SYNC',0,1,'',id,ONF),P(0,'v_mg1wave','WAVE',0,4,'',id,MGWF),P(0,'v_mg1freq','FREQ',0,15,''),P(0,'v_mg1delay','DELAY',0,15,''),
+ P(0,'v_mg1dco1','DCO1',0,15,''),P(0,'v_mg1dco2','DCO2',0,15,''),P(0,'v_mg1vcf','VCF',0,15,''),P(0,'v_mg1amp','AMP',0,15,'')]];
+const VDEF={v_mg1sync:0,v_mg1wave:0,v_mg1freq:6,v_mg1delay:0,v_mg1dco1:0,v_mg1dco2:0,v_mg1vcf:0,v_mg1amp:0,v_gain:0,v_mode:0,v_vcf:0,v_spread:0,v_drift:1,v_porta:0,v_mgsync:0,v_unin:8,v_udet:3,v_uwid:5};
+let VS=Object.assign({},VDEF);
+const DLTF=T({0:'TAPE',1:'BBD',2:'DIGI'}), RVTF=T({0:'PLATE',1:'HALL',2:'CLOUD'});
+const DELAY=['DELAY',[P(0,'dl_on','ON/OFF',0,1,'',id,ONF),P(0,'dl_type','TYPE',0,2,'',id,DLTF),P(0,'dl_time','TIME',0,99,''),P(0,'dl_fb','FEED-\nBACK',0,99,''),P(0,'dl_tone','TONE',0,99,''),P(0,'dl_mix','MIX',0,99,'')]];
+const REVERB=['REVERB',[P(0,'rv_on','ON/OFF',0,1,'',id,ONF),P(0,'rv_type','TYPE',0,2,'',id,RVTF),P(0,'rv_size','SIZE',0,99,''),P(0,'rv_pre','PRE-\nDELAY',0,99,''),P(0,'rv_damp','DAMP',0,99,''),P(0,'rv_mix','MIX',0,99,''),P(0,'rv_shim','SHIMMER',0,99,'')]];
+const FXDEF={dl_on:0,dl_type:0,dl_time:39,dl_fb:35,dl_tone:50,dl_mix:25,rv_on:0,rv_type:1,rv_size:55,rv_pre:15,rv_damp:40,rv_mix:25,rv_shim:0};
+let FXS=Object.assign({},FXDEF);
+const ALL=[...ROW1,...ROW2,MG1,VOICE,DELAY,REVERB].flatMap(g=>g[1]);
+const DIVS=['4BAR','2BAR','1BAR','1/2','1/2T','1/4.','1/4','1/4T','1/8.','1/8','1/8T','16.','1/16','16T','1/32','32T'];
+const INIT={double:0,dco1_oct:1,dco1_wave:0,dco1_16:0,dco1_8:1,dco1_4:0,dco1_2:0,dco1_level:31,dco2_oct:1,dco2_wave:0,dco2_16:0,dco2_8:1,dco2_4:0,dco2_2:0,dco2_level:31,
+ interval:0,detune:0,noise:0,cutoff:99,resonance:0,kbd_track:0,eg_polarity:1,eg_int:0,eg_trig:1,chorus_off:1,mg_freq:0,mg_delay:0,mg_dco:0,mg_vcf:0};
+for(const n of [1,2,3]) Object.assign(INIT,{[`deg${n}_attack`]:0,[`deg${n}_decay`]:31,[`deg${n}_break`]:31,[`deg${n}_slope`]:31,[`deg${n}_sustain`]:31,[`deg${n}_release`]:0});
+let CUR=Object.assign({},INIT), SEL=ALL[0]; const R1=new Set();
+const NCH=p=>(p.fmt===MODEF||p.fmt===TRGF)?6:(p.fmt===RVTF)?5:(p.fmt===DLTF||p.fmt===MGWF)?4:(p.fmt===OCTF||p.fmt===KBDF||p.fmt===POLF||p.fmt===VMF||p.fmt===VCFF)?4:(p.fmt===ONF||p.fmt===WAVF)?3:2;
+const TXT={OCT:{1:'LOW',2:'MID',3:'HIGH'},MODE:{1:'WHOLE',2:'DOUBLE'},ON:{0:'OFF',1:'ON'},KBD:{0:'OFF',1:'HALF',2:'FULL'},POL:{1:'DOWN',2:'UP'},TRG:{1:'SINGLE',2:'MULTI'}};
+const R1TXT=(p,v)=>p.fmt===MGWF?{0:'TRI',1:'SQU',2:'SAW',3:'SINE',4:'S/H'}[v]:p.fmt===DLTF?{0:'TAPE',1:'BBD',2:'DIGI'}[v]:p.fmt===RVTF?{0:'PLATE',1:'HALL',2:'CLOUD'}[v]:p.fmt===VMF?{0:'POLY',1:'MONO',2:'UNI'}[v]:p.fmt===VCFF?{0:'PARA',1:'POLY'}[v]:p.fmt===OCTF?TXT.OCT[v]:p.fmt===MODEF?TXT.MODE[v]:p.fmt===ONF?TXT.ON[v]:p.fmt===KBDF?TXT.KBD[v]:p.fmt===POLF?TXT.POL[v]:p.fmt===TRGF?TXT.TRG[v]:String(v);
+function cell(p){return `<div class="pc" id="c_${p.k}" style="width:${p.w}px" onclick="selP('${p.k}')"><div class="lb${/'$/.test(p.lb)?' big':''}">${p.lb.replace('\n','<br>')}</div>
+ <div class="vv" id="v_${p.k}"></div><div class="ud"><span onclick="event.stopPropagation();step('${p.k}',-1)"><svg width="10" height="7" viewBox="0 0 10 7"><path d="M0,0 L10,0 L5,7 Z" fill="currentColor"/></svg></span><span onclick="event.stopPropagation();step('${p.k}',1)"><svg width="10" height="7" viewBox="0 0 10 7"><path d="M0,7 L10,7 L5,0 Z" fill="currentColor"/></svg></span></div></div>`}
+function grp([nm,ps],cls){return `<div class="grp ${cls}"><div class="gname">${nm}</div><div class="cells">${ps.map(cell).join('')}</div></div>`}
+const G=n=>[...ROW1,...ROW2].find(g=>g[0]===(n==='MG2'&&PURE_V?'MG':n));
+row1.innerHTML=[G('MODE'),G('DCO1'),G('DCO2'),G('NOISE')].map(g=>grp(g,g[0]==='NOISE'?'red wide':g[0]==='MODE'?'red wider':'red')).join(''); row1.classList.add('r1','sd'); [G('MODE'),G('DCO1'),G('DCO2'),G('NOISE')].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+const EG3=['VCF EG (DEG3, ALSO NOISE)',G('DEG3 (FOR VCF & NOISE)')[1]];
+if(!PURE_V){
+row2.innerHTML=grp(G('VCF'),'yel')+grp(EG3,'yel')+grp(G('MG2'),'yel'); row2.classList.add('sd','ylw'); [G('VCF'),EG3,G('MG2')].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+row3.innerHTML=[G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)')].map(g=>grp(g,'yel')).join('')+grp(MG1,'yel'); row3.classList.add('sd','org'); [G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)'),MG1].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+row5.innerHTML=grp(VOICE,'yel'); row5.classList.add('sd','blu'); VOICE[1].forEach(p=>R1.add(p.k));
+row4.innerHTML=grp(G('CHORUS'),'yel wide')+grp(DELAY,'yel')+grp(REVERB,'yel'); row4.classList.add('sd','grn'); [G('CHORUS'),DELAY,REVERB].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+} else {
+row2.innerHTML=grp(G('VCF'),'yel')+grp(EG3,'yel'); row2.classList.add('sd'); [G('VCF'),EG3].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+row3.innerHTML=[G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)')].map(g=>grp(g,'yel')).join('')+grp(G('MG2'),'yel')+grp(G('CHORUS'),'yel wide'); row3.classList.add('sd'); [G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)'),G('MG2'),G('CHORUS')].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
+}
+const disp=p=>p.map[0]((p.k in VDEF?VS[p.k]:p.k in FXDEF?FXS[p.k]:CUR[p.k])??0);
+let _ph=false; function phases(){if(_ph)return;_ph=true;document.querySelectorAll('.sd .pc .vv').forEach((e,i)=>{e.style.animationDuration=(4.2+((i*37)%23)/10)+'s';e.style.animationDelay=(-((i*53)%47)/10)+'s'})}
+function paintP(){phases();for(const p of ALL){const e=document.getElementById('v_'+p.k);if(!e)continue;
+  if(R1.has(p.k)){   // top row: segment display like the header (unlit segments behind)
+    const n=NCH(p); if(p.fmt&&p.fmt===WAVF){e.classList.add('wav');e.innerHTML=`<span class="gh">${'~'.repeat(n)}</span><span class="ic">${p.fmt(disp(p))}</span>`;continue}
+    const fq=p.k==='mg_freq'||p.k==='v_mg1freq', sync=(p.k==='mg_freq'&&VS.v_mgsync)||(p.k==='v_mg1freq'&&VS.v_mg1sync); const t=sync?DIVS[disp(p)]:R1TXT(p,disp(p)); const nn=fq?4:n;
+    e.innerHTML=`<span class="gh">${'~'.repeat(nn)}</span><span>${t.trim().padStart(nn,' ')}</span>`; continue}
+  if(p.fmt)e.innerHTML=p.fmt(disp(p));else e.textContent=String(disp(p)).padStart(2,' ')}}
+function selP(k){SEL=ALL.find(p=>p.k===k);paintP()}
+function step(k,d){const p=ALL.find(q=>q.k===k);SEL=p;let v=Math.min(p.mx,Math.max(p.mn,disp(p)+d));
+ if(k in VDEF){VS[k]=v;paintP();post({t:'voice',p:VS});return}
+ if(k in FXDEF){FXS[k]=v;paintP();post({t:'fx',p:FXS});return}
+ CUR[k]=p.map[1](v);paintP();if(k[0]!=='_')post({t:'edit',p:CUR})}
+setTimeout(()=>{post({t:'voice',p:VS});post({t:'fx',p:FXS})},300);
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowUp'){e.preventDefault();step(SEL.k,1)}else if(e.key==='ArrowDown'){e.preventDefault();step(SEL.k,-1)}
+ else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const V=ALL.filter(q=>document.getElementById('v_'+q.k));const i=V.indexOf(SEL);selP(V[(i+(e.key==='ArrowRight'?1:V.length-1))%V.length].k)}
+});
+// ---- banks / programs
+// ---- banks A..Z (as PRO8): 26 banks x 64 programs 11..88 (Poly-800 numbering); A (and B in EX) = factory, read-only
+const LET='ABCDEFGHIJKLMNOPQRSTUVWXYZ', NUM=s=>(Math.floor(s/8)+1)*10+s%8+1;
+const BK=Array.from({length:26},()=>new Array(64).fill(null)), FAC=new Set();
+function putFactory(b,list){(list||[]).forEach((p,i)=>{BK[b][i]=p});FAC.add(b)}
+if(typeof PRESETS_NATIVE!=='undefined')putFactory(0,PRESETS_NATIVE);
+if(!PURE_V&&typeof PRESETS_NATIVE2!=='undefined')putFactory(1,PRESETS_NATIVE2);
+let CB=0, CS=0, armed='';                                  // current bank / slot, two-step confirmation key
+const firstUser=()=>{for(let b=0;b<26;b++)if(!FAC.has(b)&&BK[b].every(x=>!x))return b;return -1};
+function saveUser(){const o={};BK.forEach((L,b)=>{if(!FAC.has(b)&&L.some(x=>x))o[LET[b]]=L});post({t:'save_user',json:JSON.stringify(o)})}
+function setUser(d){   // from Application Support: {"C":[64 slots], ...}; an older flat list goes to the first free bank
+ if(Array.isArray(d)){const b=firstUser();if(b>=0)d.slice(0,64).forEach((p,i)=>BK[b][i]=p)}else for(const k in d){const b=LET.indexOf(k);if(b>=0&&!FAC.has(b))d[k].slice(0,64).forEach((p,i)=>BK[b][i]=p)}
+
+ drawList()}
+function load(b,s){const pr=BK[b][s];CB=b;CS=s;if(!pr){drawList();return}CUR=Object.assign({},INIT,pr.p);
+ VS=Object.assign({},VDEF,PURE_V?{}:(pr.v||{})); if('v_mg1dco' in VS){VS.v_mg1dco1=VS.v_mg1dco2=VS.v_mg1dco;delete VS.v_mg1dco}FXS=Object.assign({},FXDEF,{dl_on:0,rv_on:0},PURE_V?{}:(pr.fx||{}));post({t:'voice',p:VS});post({t:'fx',p:FXS});
+ led.textContent=LET[b]+'-'+NUM(s);pname.textContent=(pr.name||'').slice(0,16);post({t:'preset',num:NUM(s),p:CUR,b,s,name:pname.textContent});paintP();drawList()}
+function step1(d){const L=BK[CB];for(let k=1;k<=64;k++){const s=((CS+d*k)%64+64)%64;if(L[s]){load(CB,s);return}}}
+function drawList(){
+ ptabs.innerHTML=[...LET].map((c,b)=>`<span class="${BK[b].some(x=>x)?'has':''} ${b===CB?'on':''}" onclick="setBank(${b})">${c}</span>`).join('');
+ const q=(psearch.value||'').toUpperCase();
+ plist.innerHTML=BK[CB].map((p,s)=>{const nm=p?(p.name||'').toUpperCase():'';if(q&&!nm.includes(q))return'';
+  return `<div class="${s===CS?(p?'on':'psel'):''} ${p?'':'empty'}" onclick="load(${CB},${s})"><span>${LET[CB]}-${NUM(s)}</span>${p?nm:'—'}</div>`}).join('')}
+psearch.oninput=()=>drawList();
+function toastMsg(t){toast.textContent=t;clearTimeout(toastMsg.t);toastMsg.t=setTimeout(()=>{toast.textContent='';armed=''},4000)}
+function confirm2(key,msg,go){if(armed===key){armed='';go()}else{armed=key;toastMsg(msg+' - CLICK AGAIN')}}
+function setBank(b){CB=b;const s=BK[b].findIndex(x=>x);if(s>=0)load(b,s);else{CS=0;drawList()}}
+pdn.onclick=()=>step1(-1); pup.onclick=()=>step1(1);
+bankb.onclick=()=>{for(let k=1;k<=26;k++){const b=(CB+k)%26;if(BK[b].some(x=>x)){setBank(b);return}}};
+presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');presb.classList.toggle('on',pdrawer.classList.contains('on'));setb.classList.remove('on')};
+setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
+initb.onclick=()=>{CUR=Object.assign({},INIT);led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'edit',p:CUR});paintP()};
+panicb.onclick=()=>post({t:'panic'});
+psv.onclick=()=>{if(FAC.has(CB)){toastMsg('BANK '+LET[CB]+' IS FACTORY - CHOOSE A USER BANK');return}
+ const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16), go=()=>{BK[CB][CS]={num:NUM(CS),name:nm,p:Object.assign({},CUR),v:Object.assign({},VS),fx:Object.assign({},FXS)};saveUser();
+  led.textContent=LET[CB]+'-'+NUM(CS);pname.textContent=nm;drawList();toastMsg('SAVED '+LET[CB]+'-'+NUM(CS))};
+ if(BK[CB][CS])confirm2('save'+CB+'-'+CS,'OVERWRITE '+LET[CB]+'-'+NUM(CS),go);else go()};
+pdel.onclick=()=>{if(FAC.has(CB)){toastMsg('FACTORY BANKS CANNOT BE CHANGED');return}if(!BK[CB][CS])return;
+ confirm2('del'+CB+'-'+CS,'DELETE '+LET[CB]+'-'+NUM(CS),()=>{BK[CB][CS]=null;saveUser();drawList();toastMsg('DELETED')})};
+impb.onclick=()=>{const b=FAC.has(CB)?firstUser():CB;if(b<0){toastMsg('NO FREE BANK');return}
+ const go=()=>{impTarget=b;post({t:'import'})};if(BK[b].some(x=>x))confirm2('imp'+b,'REPLACE BANK '+LET[b],go);else go()};
+let impTarget=-1;
+function imported(r){toastMsg(r.msg.toUpperCase());if(!r.progs.length||impTarget<0)return;const b=impTarget;BK[b].fill(null);
+ r.progs.slice(0,64).forEach((p,i)=>BK[b][i]=Object.assign(p,{name:(p.name||'').slice(0,16)}));saveUser();setBank(b)}
+volsl.oninput=()=>post({t:'vol',db:+volsl.value});
+function segs(el,f){[...el.children].forEach(d=>d.onclick=()=>{[...el.children].forEach(x=>x.classList.toggle('on',x===d));f(d.dataset.v)})}
+
+// master tune (as PRO8): A = 415.0 .. 465.0 Hz in 0.1 Hz steps, remembered; button: back to 440
+let TUNE=4400;
+function setTune(t){TUNE=Math.min(4650,Math.max(4150,+t));s_tune.value=Math.round(TUNE);v_tune.textContent='A = '+(TUNE/10).toFixed(1)+' HZ';
+ [...tunes.children].forEach(d=>d.classList.toggle('on',Math.abs(+d.dataset.v-TUNE)<0.6));post({t:'a4',hz:TUNE/10})}
+s_tune.oninput=()=>setTune(s_tune.value); [...tunes.children].forEach(d=>d.onclick=()=>setTune(d.dataset.v));
+// ---- scale stage to the window
+const SH=PURE_V?560:850; stage.style.height=SH+'px';   // POLY-800 build: three rows only, shorter stage
+function fit(){const s=Math.min(innerWidth/1600,innerHeight/SH);stage.style.transform=`scale(${s})`;stage.style.left=((innerWidth-1600*s)/2)+'px';stage.style.top=((innerHeight-SH*s)/2)+'px'}
+addEventListener('resize',fit);fit();paintP();
+// plugin: the host answers 'ready' with hostInit({user, tune, vol, state}) - state = the project's saved sound
+function hostInit(o){ if(o.user)setUser(o.user); setTune((o.tune||440)*10); if(o.vol!==undefined){volsl.value=o.vol}
+ if(o.state&&o.state.prog){const st=o.state;CUR=Object.assign({},INIT,st.prog);VS=Object.assign({},VDEF,PURE_V?{}:(st.voice||{}));FXS=Object.assign({},FXDEF,{dl_on:0,rv_on:0},PURE_V?{}:(st.fx||{}));
+  CB=st.b||0;CS=st.s||0;led.textContent=st.led||(LET[CB]+'-'+NUM(CS));pname.textContent=st.name||'';post({t:'edit',p:CUR});post({t:'voice',p:VS});post({t:'fx',p:FXS});paintP();drawList()}
+ else load(0,0)}
+// text fields keep the keyboard; everywhere else keys go to the host (musical typing, transport)
+for(const el of [pnm,psearch]){el.addEventListener('focus',()=>post({t:'textfocus',on:1}));el.addEventListener('blur',()=>post({t:'textfocus',on:0}))}
+post({t:'ready'});
+
+</script><script>
+function lgLay(){const a=document.getElementById('lg1'),b=document.getElementById('lg2'),c=document.getElementById('lg3');
+ const hid=a.style.display==='none'; const w1=hid?-4:a.getBBox().width,w2=hid?-6:b.getBBox().width; a.setAttribute('x',2); b.setAttribute('x',2+w1+4); c.setAttribute('x',2+w1+4+w2+6);
+ for(const id of ['lgF','lgS']){const g=document.getElementById(id);g.setAttribute('x1',2+w1+4);g.setAttribute('x2',2+w1+4+w2);g.setAttribute('y1',0);g.setAttribute('y2',0)}
+ const x4=2+w1+4+w2+6+c.getBBox().width+3, d=document.getElementById('lg4'); d.style.display=PURE_V?'none':''; d.setAttribute('x',x4);
+ document.getElementById('lg').setAttribute('width',Math.ceil((PURE_V?x4-3:x4+d.getBBox().width)+6))}
+lgLay(); window.addEventListener('load',lgLay); if(document.fonts)document.fonts.ready.then(lgLay); setTimeout(lgLay,500); setTimeout(lgLay,1500);
+</script>
+</body></html>
