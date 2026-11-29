@@ -2,7 +2,7 @@
 
 **An 8-voice synthesizer plugin for macOS and Windows — CLAP, VST3 and AU — modelled on the Korg Poly-800.**
 
-### ⬇ [Download PARA/POLY-800 0.0.1 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases) — macOS: CLAP + VST3 + AU in one installer · Windows: VST3 + CLAP
+### ⬇ [Download PARA/POLY-800 0.0.2 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases) — macOS: CLAP + VST3 + AU in one installer · Windows: VST3 + CLAP
 
 DSP by **mtzvfilm** · ig: [mtzv_film](https://instagram.com/mtzv_film)
 
@@ -48,4 +48,4 @@ digital delay and EQ settings are not part of the model): import them into the u
 GPL-3.0-or-later (LICENSE). Third-party components keep their licences (plugin/resources/THIRD_PARTY_LICENSES.txt).
 Not affiliated with or endorsed by Korg Inc. Korg and Poly-800 are trademarks of Korg Inc.
 
-Status: **0.0.1 alpha**.
+Status: **0.0.2 alpha**.

@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File plugin\make_zip_win.ps1
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$V = "0.0.1"
+$V = "0.0.2"
 $build = Join-Path $here "build"
 $out = Join-Path $build "out"
 

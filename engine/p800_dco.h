@@ -333,6 +333,11 @@ struct Voice {
 // cycle). Every wave goes through the unit's measured MG smoothing (13 Hz pitch path, 20 Hz VCF path), so steps and corners
 // are rounded like the original's. MG2 = the unit's MG (program parameters 81..84) + wave / sync; MG1 = a second MG with the
 // same rate / delay / depth laws plus an amplitude (tremolo) depth 0..15 (up to 90 % dip), not part of the unit.
+// type POLY + mode POLY (extension): one shared MG phase (free running like a one-LFO poly; restarted only when no
+// voice sounds), but every voice has its own MG delay, started by its note-on, on pitch, VCF and amplitude, so an added
+// note fades in its modulation without disturbing the held ones. PARA / MONO / UNISON keep the unit's one global MG.
+// Delay end: the unit's MG (PARA etc.) switches on at once (measured); MG1 and the per-voice delays fade in over half
+// the delay time instead (no step in pitch / amplitude).
 struct VoiceCfg { int mode = 0, type = 0, spread = 0, drift = 0, unin = 8, udet = 3, uwid = 5, porta = 0, mgsync = 0, mg2wave = 0,
                   mg1sync = 0, mg1wave = 0, mg1freq = 6, mg1delay = 0, mg1dco1 = 0, mg1dco2 = 0, mg1vcf = 0, mg1amp = 0; };   // MG1 pitch depth per DCO
 constexpr double MG_SYNC_BEATS[16] = {16, 8, 4, 2, 4.0 / 3, 1.5, 1, 2.0 / 3, 0.75, 0.5, 1.0 / 3, 0.375, 0.25, 1.0 / 6, 0.125, 1.0 / 12};
@@ -418,6 +423,7 @@ public:
             else { pick = &voices[0]; for (int i = 1; i < nv; i++) if (voices[i].age < pick->age) pick = &voices[i]; }
         }
         const int ci = chainOf(pick->idx);
+        if (mgPerVoice()) vmgKey(pick->idx);
         { bool held = false; for (int i = 0; i < nv; i++) if (chainOf(i) == ci) held |= voices[i].on;      // DEG3 of this chain
           if (!held || p.egTrig) { chains[ci].e3onT = DEG_LON; chains[ci].e3offT = -1; } }
         if (reuse) { pick->on = true; pick->age = ++clock; pick->onT = DEG_LON; pick->offT = -1; return; }
@@ -447,13 +453,26 @@ private:
     std::array<Voice, 8> voices;
     double fs = 192000, aOff = 0, aDeg = 0, aBend = 0, aLvl = 0, noiseRms = 0;
     double bendTarget = 0, bendCur = 0, clkCents = 1e9, clk = 1, clkBase = 1, a4Cached = -1;
-    struct Mg { double ph = 0, lp = 0, lpV = 0, wait = 0, sh = 0; };
+    struct Mg { double ph = 0, lp = 0, lpV = 0, wait = 0, sh = 0, g = 1, ft = 0; };   // g: depth gate (delay / fade-in), ft: fade time (s)
     Mg mg1, mg2; double tempo = 120, ampMod = 1, mg1Pm[2] = {1, 1}; int joyDco = 0;   // MG1 (extension), MG2 (the unit's MG), joystick (CC1) depth index
-    void mgKey() { mg2.wait = MG_DELAY * p.mgDelay; if (!vc.mgsync) mg2.ph = 0; mg1.wait = MG_DELAY * vc.mg1delay; if (!vc.mg1sync) mg1.ph = 0; }
+    std::array<Mg, 8> vmg1, vmg2; double vClk[8] = {1, 1, 1, 1, 1, 1, 1, 1}, vPm[8][2] = {}, vAmp[8] = {1, 1, 1, 1, 1, 1, 1, 1};   // per-voice MG delays (POLY type, POLY mode)
+    bool mgPerVoice() const { return vc.type == 1 && vc.mode == 0; }
+    // soft (MG1 / per-voice delays while still sounding): a restarted delay ramps the depth down in 5 ms instead of cutting it
+    static void delayKey(Mg& m, int steps, bool soft) { m.wait = MG_DELAY * steps; if (!soft || steps == 0) m.g = steps > 0 ? 0.0 : 1.0; m.ft = 0.5 * m.wait; }
+    void gateStep(Mg& m, bool fade) {   // one internal sample of the delay / fade-in
+        if (m.wait > 0) { m.wait -= 1 / fs; m.g = fade ? std::max(0.0, m.g - 1 / (0.005 * fs)) : 0.0; } else if (m.g < 1) m.g = (fade && m.ft > 0) ? std::min(1.0, m.g + 1 / (m.ft * fs)) : 1.0; }
+    void vmgKey(int i) { const bool s = voices[i].gate; delayKey(vmg2[i], p.mgDelay, s); delayKey(vmg1[i], vc.mg1delay, s); }
+    void mgKey() {
+        bool sounding = false; for (int i = 0; i < nv; i++) sounding |= voices[i].gate;
+        if (!sounding || !mgPerVoice()) { if (!vc.mgsync) mg2.ph = 0; if (!vc.mg1sync) mg1.ph = 0; }   // per-voice: no phase jump under release tails
+        delayKey(mg2, p.mgDelay, false); delayKey(mg1, vc.mg1delay, sounding); }
     double mgStep(Mg& m, int freq, int sync, int wave) {   // advance one internal sample, return the raw wave in [-1, 1]
         const double ph0 = m.ph;
         m.ph += (sync ? tempo / 60.0 / MG_SYNC_BEATS[std::clamp(freq, 0, 15)] : mg_rate(freq)) / fs; m.ph -= std::floor(m.ph);
         if (wave == 4 && m.ph < ph0) m.sh = 2 * urand() - 1;    // new random value each cycle (S/H)
+        return mgWave(m, wave);
+    }
+    static double mgWave(const Mg& m, int wave) {   // the wave at the MG's current phase, in [-1, 1]
         const double ph = m.ph;
         switch (wave) {
             case 1: return ph < 0.5 ? 1.0 : -1.0;
@@ -585,16 +604,27 @@ private:
         {   // MG: triangle -> 1-pole LP -> linear frequency modulation of the master clock
             const double a1 = 1 - std::exp(-2 * M_PI * MG_LP / fs), a2 = 1 - std::exp(-2 * M_PI * MG_VCF_LP / fs);
             double w2 = mgStep(mg2, p.mgFreq, vc.mgsync, vc.mg2wave);
-            mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2 - mg2.lpV); if (mg2.wait > 0) mg2.wait -= 1 / fs;
-            double cents = mg2.wait > 0 ? 0.0 : MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
+            mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2 - mg2.lpV); gateStep(mg2, false);
+            double cents = mg2.g * MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
             if (vc.mg1dco1 || vc.mg1dco2 || vc.mg1vcf || vc.mg1amp) {
                 double w1 = mgStep(mg1, vc.mg1freq, vc.mg1sync, vc.mg1wave);
-                mg1.lp += a1 * (w1 - mg1.lp); mg1.lpV += a2 * (w1 - mg1.lpV); if (mg1.wait > 0) mg1.wait -= 1 / fs;
+                mg1.lp += a1 * (w1 - mg1.lp); mg1.lpV += a2 * (w1 - mg1.lpV); gateStep(mg1, true);
                 for (int c = 0; c < 2; c++) { int d = c ? vc.mg1dco2 : vc.mg1dco1;   // MG1 -> DCO1 / DCO2 separately
-                    mg1Pm[c] = (mg1.wait > 0 || !d) ? 1.0 : std::exp2(MG_DC[std::clamp(d, 0, 15)] * mg1.lp / 1200.0); }
-                ampMod = mg1.wait > 0 ? 1.0 : 1 - 0.9 * (vc.mg1amp / 15.0) * 0.5 * (1 - mg1.lp);
+                    mg1Pm[c] = !d ? 1.0 : std::exp2(mg1.g * MG_DC[std::clamp(d, 0, 15)] * mg1.lp / 1200.0); }
+                ampMod = 1 - mg1.g * 0.9 * (vc.mg1amp / 15.0) * 0.5 * (1 - mg1.lp);
             } else { ampMod = 1; mg1Pm[0] = mg1Pm[1] = 1; }
             clk = clkBase * (cents == 0 ? 1.0 : std::exp2(cents / 1200.0));
+            if (mgPerVoice()) {   // shared MG phase, per-voice delay / fade-in
+                clk = clkBase; ampMod = 1; mg1Pm[0] = mg1Pm[1] = 1;
+                const bool m1 = vc.mg1dco1 || vc.mg1dco2 || vc.mg1vcf || vc.mg1amp; const double c2 = MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
+                for (int i = 0; i < nv; i++) { Mg& a = vmg2[i]; Mg& b = vmg1[i];
+                    gateStep(a, true); if (m1) gateStep(b, true);
+                    vClk[i] = c2 == 0 ? 1.0 : std::exp2(a.g * c2 / 1200.0);
+                    for (int c = 0; c < 2; c++) { int d = c ? vc.mg1dco2 : vc.mg1dco1;
+                        vPm[i][c] = (!m1 || !d) ? 1.0 : std::exp2(b.g * MG_DC[std::clamp(d, 0, 15)] * mg1.lp / 1200.0); }
+                    vAmp[i] = m1 ? 1 - b.g * 0.9 * (vc.mg1amp / 15.0) * 0.5 * (1 - mg1.lp) : 1.0;
+                }
+            }
         }
         if (a4 != a4Cached) { a4Cached = a4; ver++; }
         const int nch = p.dbl ? 2 : 1;
@@ -608,19 +638,20 @@ private:
             if (v.key < 0) continue;
             if (v.ckey != v.key || v.cver != ver) cache(v);
             Chain& C = chains[chainOf(i)];
+            const bool pvm = mgPerVoice(); const double vk = pvm ? clk * vClk[i] : clk, vam = pvm ? vAmp[i] : ampMod;
             double pedBefore = v.gPed;
             if (v.gate) { v.gTone = 1.0; v.gPed = 1.0; } else { v.gTone *= aOff; v.gPed *= aOff; }
             bool audible = v.gTone > 1e-9 || v.gPed > 1e-9;
             for (int c = 0; c < nch; c++) {
-                double dph = v.f16[c] * clk * v.pm[c] * v.gm * mg1Pm[c] / fs, ph0 = v.ph[c];
+                double dph = v.f16[c] * vk * v.pm[c] * v.gm * (pvm ? vPm[i][c] : mg1Pm[c]) / fs, ph0 = v.ph[c];
                 v.ph[c] = ph0 + dph - std::floor(ph0 + dph);
                 if (!audible) continue;
-                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * ampMod * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea), sumG = 0;
+                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * vam * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea), sumG = 0;
                 for (int f = 0; f < 4; f++) {
                     double gf = v.g[c][f]; if (gf == 0) continue;
                     sumG += gf;
-                    double r = v.r[c][f], a = ph0 * r + (f == 0 ? LEAD16 * v.f16[c] * clk : 0.0), b = a + dph * r;
-                    double hi = 0.5 + DUTY[p.wave[c]][f] * v.f16[c] * r * clk;      // high part of the footage cycle
+                    double r = v.r[c][f], a = ph0 * r + (f == 0 ? LEAD16 * v.f16[c] * vk : 0.0), b = a + dph * r;
+                    double hi = 0.5 + DUTY[p.wave[c]][f] * v.f16[c] * r * vk;      // high part of the footage cycle
                     // edges in (a, b]: rising at integers, falling at k + hi
                     for (int pass = 0; pass < 2; pass++) {
                       double off = pass == 0 ? 0.0 : hi;
@@ -698,7 +729,11 @@ private:
         // KBD follows the HIGHEST held key (recordings/fill/kbdchord: full; half assumed the same), else the last key
         // half: floor(d / 2) + 0.5 steps, d = key - C6 (pairs of keys share a value; recordings/fill/kbd chromatic)
         double off = p.kbd == 2 ? (k - 60) : p.kbd == 1 ? std::floor((k - 84) / 2.0) + 0.5 : 0.0;
-        return std::max(VCF_CMIN, p.cutoff + off + eg3_k(p.egInt, p.egPol) * C.e3v + MG_VCF_STEP * (p.mgVcf * (mg2.wait > 0 ? 0.0 : mg2.lpV) + vc.mg1vcf * (mg1.wait > 0 ? 0.0 : mg1.lpV)));
+        return std::max(VCF_CMIN, p.cutoff + off + eg3_k(p.egInt, p.egPol) * C.e3v + MG_VCF_STEP * mgVcfOf(j));
+    }
+    double mgVcfOf(int j) const {   // MG -> VCF of chain j (per-voice MGs: chain j = voice j)
+        const double g2 = mgPerVoice() ? vmg2[j].g : mg2.g, g1 = mgPerVoice() ? vmg1[j].g : mg1.g;
+        return p.mgVcf * g2 * mg2.lpV + vc.mg1vcf * g1 * mg1.lpV;
     }
     double vcf(Chain& C, int j, double x) {                       // TPT 4-pole ladder, linear (PARA: global; POLY: per voice)
         double& cutCur = C.cutCur; double& kCur = C.kCur; double* vs = C.vs;

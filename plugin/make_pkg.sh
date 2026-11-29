@@ -6,7 +6,7 @@
 # Security > Open Anyway). Files installed by the installer carry no quarantine flag, so the plugins load in the DAW.
 set -e
 cd "$(dirname "$0")"
-V=0.0.1; OUT=build/out; W=build/pkg; rm -rf $W; mkdir -p $W
+V=0.0.2; OUT=build/out; W=build/pkg; rm -rf $W; mkdir -p $W
 CHOICES=""; OUTLINE=""; REFS=""
 for p in PARA-POLY-800:pp800 PARA-POLY-800EX:pp800ex; do
   name=${p%%:*}; short=${p#*:}
