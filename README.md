@@ -1,8 +1,11 @@
 # PARA/POLY-800
 
-**An 8-voice synthesizer plugin for macOS and Windows — CLAP, VST3 and AU — modelled on the Korg Poly-800.**
+**An 8-voice software synthesizer modelled on measurements of a Korg Poly-800.**
 
-### ⬇ [Download PARA/POLY-800 0.0.2 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases) — macOS: CLAP + VST3 + AU in one installer · Windows: VST3 + CLAP
+[Download 0.0.3 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.3-alpha) · [Installation](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+
+- macOS 11 or later (Apple silicon and Intel) · AU, CLAP and VST3
+- Windows x64 · CLAP and VST3
 
 DSP by **mtzvfilm** · ig: [mtzv_film](https://instagram.com/mtzv_film)
 
@@ -17,9 +20,9 @@ Two plugins in one package:
 | **PARA/POLY-800** | the original instrument only: 8 DCO voices (4 in DOUBLE), one paraphonic VCF with its envelope, DEG1/DEG2/DEG3, MG, noise, chorus — red displays, the Poly-800's own layout |
 | **PARA/POLY-800EX** | the same engine with extensions: true poly (8 VCFs, 8 voices also in DOUBLE), mono / unison with stereo width, portamento, voice spread and drift, a second MG (TRI / SQU / SAW / SINE / S&H, sync, tremolo), MG sync to the host tempo, delay and reverb |
 
-## Measured, not guessed
+## Hardware measurements
 
-The engine was built side by side with a real Poly-800, every block calibrated on recordings of the unit:
+The DCOs, envelopes, filter, modulation, noise and chorus were calibrated from recordings of a Poly-800.
 
 - **DCOs** — all 8 channels: footage levels and mixing, the per-channel differences, edge timing and the large-step dips
   of the output stage, the fixed output path; harmonic levels within ~0.04 dB (median) of the unit.
@@ -27,11 +30,15 @@ The engine was built side by side with a real Poly-800, every block calibrated o
   the timing of the unit's envelope ticks and the VCA law (stage error ~0.1 dB median).
 - **VCF** — cutoff law over the whole range, resonance (incl. its behaviour at high cutoffs), keyboard tracking,
   the envelope amount and its lower limit; the paraphonic behaviour with chords (highest key, single / multi trigger).
+  The VCF models the NJM2069 as four OTA-C stages with resonance feedback and a bounded current law per stage.
+  The response and mild level-dependent behaviour are fitted to recordings of the Poly-800.
+  The model describes the filter block at the signal level.
 - **MG, noise, chorus, joystick (mod wheel), pitch bend, master-clock drift.**
+  The chorus uses a modulated delay, measured filtering and an envelope-dependent wet gain. BBD noise and clock artifacts are outside the model.
 
-The plugins contain no Korg code, firmware or factory sounds: banks A (and B in EX) are our own sounds.
-Compatible with Poly-800 tape dumps (WAV) — they play as on the unit — and Poly-800 MkII SysEx dumps (the MkII's
-digital delay and EQ settings are not part of the model): import them into the user banks (A..Z, 64 programs each).
+Version 0.0.3 exposes 49 DAW automation parameters in PARA and 80 in EX. Both variants include master tuning and volume. EX adds voice controls, the second modulator, preset gain, delay and reverb. CLAP applies automation at the event's sample position and reports 32 samples of latency.
+
+The built-in banks contain original presets for this project. Import Poly-800 cassette backups in WAV or AIFF into user banks of 64 programs. The MkII SysEx importer reads the shared patch settings. The MkII's digital delay and EQ settings are outside this model.
 
 ## Build
 - macOS: `cmake -S plugin -B plugin/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build plugin/build`,
@@ -48,4 +55,4 @@ digital delay and EQ settings are not part of the model): import them into the u
 GPL-3.0-or-later (LICENSE). Third-party components keep their licences (plugin/resources/THIRD_PARTY_LICENSES.txt).
 Not affiliated with or endorsed by Korg Inc. Korg and Poly-800 are trademarks of Korg Inc.
 
-Status: **0.0.2 alpha**.
+Status: **0.0.3 alpha**.

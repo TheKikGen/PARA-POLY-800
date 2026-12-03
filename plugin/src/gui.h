@@ -19,8 +19,6 @@ void destroy(View* v);                          // clears core->js
 bool set_parent(View* v, const clap_window_t* win);
 void set_size(View* v, uint32_t w, uint32_t h);
 void set_visible(View* v, bool on);
-#ifdef __APPLE__
-void post_main(std::function<void()> f);        // run on the main thread (macOS: GCD main queue)
-#endif
+void deinit();                                  // plugin entry deinit hook (Win32 class cleanup)
 
 }  // namespace paragui

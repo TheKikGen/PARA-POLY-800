@@ -36,6 +36,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
 .gname { margin-bottom:4px; background:#04110f; border:1px solid rgba(60,240,225,.35); color:#5ff5e8; font-size:16px; font-weight:800; letter-spacing:4px; text-align:center; padding:3px 0 2px;
          text-shadow:0 0 3px #5ff5e8, 0 0 9px rgba(60,240,225,.8), 0 0 20px rgba(60,240,225,.45); box-shadow:inset 0 0 12px rgba(60,240,225,.12), 0 0 10px rgba(60,240,225,.15); }
 .pc { width:66px; background:transparent; border:1px solid #141416; display:flex; flex-direction:column; align-items:center; padding:5px 2px 6px; cursor:pointer; }
+.pc.sel { border-color:var(--ink); background:var(--cell); }
 
 .pc .lb { font-size:12.5px; letter-spacing:1px; color:#7ff7ec; text-shadow:0 0 2px #7ff7ec, 0 0 7px rgba(60,240,225,.8), 0 0 16px rgba(60,240,225,.45); height:28px; text-align:center; line-height:11px; display:flex; align-items:center; }
 .pc .vv { font-family:'DSEG14',Menlo,monospace; font-size:24px; color:var(--vc); width:52px; text-align:right; padding:4px 2px 2px; margin:2px 0 6px;
@@ -88,6 +89,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
 @keyframes vfd { 0%,100% { opacity:1; filter:brightness(1); } 7% { opacity:.965; } 8% { opacity:1; } 41% { opacity:.985; filter:brightness(1.025); }
   42% { opacity:1; filter:brightness(1); } 63% { opacity:.975; } 64.5% { opacity:1; } 88% { opacity:.99; filter:brightness(.985); } }
 .sd .pc .vv { animation:vfd 5.3s infinite steps(1, end); }
+@media (prefers-reduced-motion: reduce) { .sd .pc .vv { animation:none; } }
 #foot { position:absolute; z-index:15; left:26px; right:26px; bottom:6px; display:flex; justify-content:space-between; font-size:10px; letter-spacing:2px; color:#666; pointer-events:none; }
 </style></head>
 <body>
@@ -101,10 +103,10 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
   <div id="disp"><span class="cell c4"><span class="ghost">~~~~</span><span id="led">P-11</span></span><span class="cell c16"><span class="ghost">~~~~~~~~~~~~~~~~</span><span id="pname"></span></span></div>
   <span class="btn arr" id="pdn"><svg width="9" height="10" viewBox="0 0 9 10"><path d="M8,0 L8,10 L0,5 Z" fill="currentColor"/></svg></span><span class="btn arr" id="pup"><svg width="9" height="10" viewBox="0 0 9 10"><path d="M1,0 L1,10 L9,5 Z" fill="currentColor"/></svg></span>
   <span class="btn" id="bankb">Bank</span><span class="btn" id="presb">Presets</span><span class="btn" id="initb">Init</span><span class="btn" id="setb">Settings</span><span class="btn" id="panicb">Panic</span>
-  <div id="volwrap"><span>VOLUME</span><div id="volbox"><input type="range" id="volsl" min="-30" max="6" step="0.1" value="0"></div></div>
+  <div id="volwrap"><span>VOLUME</span><div id="volbox"><input type="range" id="volsl" min="-96" max="6" step="0.1" value="0"></div></div>
 </div>
 <div id="chart"><div class="prow" id="row1"></div><div class="prow" id="row3"></div><div class="prow" id="row2"></div><div class="prow" id="row4"></div><div class="prow" id="row5"></div></div>
-<div id="foot"><span>VER. 0.0.2 ALPHA</span><span>DSP BY MTZVFILM · IG: MTZV_FILM</span></div>
+<div id="foot"><span>VER. 0.0.3 ALPHA</span><span>DSP BY MTZVFILM · IG: MTZV_FILM</span></div>
 </div>
 <div class="drawer" id="pdrawer">
   <h3>BANK</h3>
@@ -127,7 +129,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
 <script src="presets_native.js"></script><script src="variant.js"></script>
 <script>
 const PURE_V=(typeof PURE!=='undefined')&&PURE;   // POLY-800 build: the unit only (no voice modes, MG1, sync, delay / reverb), red displays
-const post=m=>{try{window.webkit.messageHandlers.ab.postMessage(m)}catch(e){console.log(m)}};
+const post=m=>{try{if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.ab)window.webkit.messageHandlers.ab.postMessage(m);else if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage(m);else console.log(m)}catch(e){console.log(m)}};
 // ---- parameter definitions: [panel no, key, label, display min, display max, range text, raw->display, display->raw]
 const id=[v=>v,v=>v], p1=[v=>v+1,v=>v-1], inv=[v=>1-v,v=>1-v];
 const P=(no,k,lb,mn,mx,rg,map=id,fmt=null,w=66)=>({no,k,lb,mn,mx,rg,map,fmt,w});
@@ -171,7 +173,7 @@ let FXS=Object.assign({},FXDEF);
 const ALL=[...ROW1,...ROW2,MG1,VOICE,DELAY,REVERB].flatMap(g=>g[1]);
 const DIVS=['4BAR','2BAR','1BAR','1/2','1/2T','1/4.','1/4','1/4T','1/8.','1/8','1/8T','16.','1/16','16T','1/32','32T'];
 const INIT={double:0,dco1_oct:1,dco1_wave:0,dco1_16:0,dco1_8:1,dco1_4:0,dco1_2:0,dco1_level:31,dco2_oct:1,dco2_wave:0,dco2_16:0,dco2_8:1,dco2_4:0,dco2_2:0,dco2_level:31,
- interval:0,detune:0,noise:0,cutoff:99,resonance:0,kbd_track:0,eg_polarity:1,eg_int:0,eg_trig:1,chorus_off:1,mg_freq:0,mg_delay:0,mg_dco:0,mg_vcf:0};
+ interval:0,detune:0,noise:0,cutoff:99,resonance:0,kbd_track:0,eg_polarity:0,eg_int:0,eg_trig:1,chorus_off:1,mg_freq:0,mg_delay:0,mg_dco:0,mg_vcf:0};
 for(const n of [1,2,3]) Object.assign(INIT,{[`deg${n}_attack`]:0,[`deg${n}_decay`]:31,[`deg${n}_break`]:31,[`deg${n}_slope`]:31,[`deg${n}_sustain`]:31,[`deg${n}_release`]:0});
 let CUR=Object.assign({},INIT), SEL=ALL[0]; const R1=new Set();
 const NCH=p=>(p.fmt===MODEF||p.fmt===TRGF)?6:(p.fmt===RVTF)?5:(p.fmt===DLTF||p.fmt===MGWF)?4:(p.fmt===OCTF||p.fmt===KBDF||p.fmt===POLF||p.fmt===VMF||p.fmt===VCFF)?4:(p.fmt===ONF||p.fmt===WAVF)?3:2;
@@ -192,9 +194,14 @@ row4.innerHTML=grp(G('CHORUS'),'yel wide')+grp(DELAY,'yel')+grp(REVERB,'yel'); r
 row2.innerHTML=grp(G('VCF'),'yel')+grp(EG3,'yel'); row2.classList.add('sd'); [G('VCF'),EG3].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
 row3.innerHTML=[G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)')].map(g=>grp(g,'yel')).join('')+grp(G('MG2'),'yel')+grp(G('CHORUS'),'yel wide'); row3.classList.add('sd'); [G('DEG1 (FOR DCO1)'),G('DEG2 (FOR DCO2)'),G('MG2'),G('CHORUS')].forEach(g=>g[1].forEach(p=>R1.add(p.k)));
 }
-const disp=p=>p.map[0]((p.k in VDEF?VS[p.k]:p.k in FXDEF?FXS[p.k]:CUR[p.k])??0);
+function disp(p){
+ const input=p.k in VDEF?VS[p.k]:p.k in FXDEF?FXS[p.k]:CUR[p.k];
+ const raw=typeof input==='number'||typeof input==='string'||typeof input==='boolean'?Number(input):0;
+ const v=Number(p.map[0](Number.isFinite(raw)?raw:0));
+ return Number.isFinite(v)?Math.min(p.mx,Math.max(p.mn,Math.trunc(v))):p.mn;
+}
 let _ph=false; function phases(){if(_ph)return;_ph=true;document.querySelectorAll('.sd .pc .vv').forEach((e,i)=>{e.style.animationDuration=(4.2+((i*37)%23)/10)+'s';e.style.animationDelay=(-((i*53)%47)/10)+'s'})}
-function paintP(){phases();for(const p of ALL){const e=document.getElementById('v_'+p.k);if(!e)continue;
+function paintP(){phases();for(const p of ALL){const c=document.getElementById('c_'+p.k);if(c)c.classList.toggle('sel',!!(SEL&&p.k===SEL.k));const e=document.getElementById('v_'+p.k);if(!e)continue;
   if(R1.has(p.k)){   // top row: segment display like the header (unlit segments behind)
     const n=NCH(p); if(p.fmt&&p.fmt===WAVF){e.classList.add('wav');e.innerHTML=`<span class="gh">${'~'.repeat(n)}</span><span class="ic">${p.fmt(disp(p))}</span>`;continue}
     const fq=p.k==='mg_freq'||p.k==='v_mg1freq', sync=(p.k==='mg_freq'&&VS.v_mgsync)||(p.k==='v_mg1freq'&&VS.v_mg1sync); const t=sync?DIVS[disp(p)]:R1TXT(p,disp(p)); const nn=fq?4:n;
@@ -202,12 +209,11 @@ function paintP(){phases();for(const p of ALL){const e=document.getElementById('
   if(p.fmt)e.innerHTML=p.fmt(disp(p));else e.textContent=String(disp(p)).padStart(2,' ')}}
 function selP(k){SEL=ALL.find(p=>p.k===k);paintP()}
 function step(k,d){const p=ALL.find(q=>q.k===k);SEL=p;let v=Math.min(p.mx,Math.max(p.mn,disp(p)+d));
- if(k in VDEF){VS[k]=v;paintP();post({t:'voice',p:VS});return}
- if(k in FXDEF){FXS[k]=v;paintP();post({t:'fx',p:FXS});return}
- CUR[k]=p.map[1](v);paintP();if(k[0]!=='_')post({t:'edit',p:CUR})}
-setTimeout(()=>{post({t:'voice',p:VS});post({t:'fx',p:FXS})},300);
+ if(k in VDEF){VS[k]=v;paintP();post({t:'voice',key:k,p:VS});return}
+ if(k in FXDEF){FXS[k]=v;paintP();post({t:'fx',key:k,p:FXS});return}
+ CUR[k]=p.map[1](v);paintP();if(k[0]!=='_')post({t:'edit',key:k,p:CUR})}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowUp'){e.preventDefault();step(SEL.k,1)}else if(e.key==='ArrowDown'){e.preventDefault();step(SEL.k,-1)}
- else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const V=ALL.filter(q=>document.getElementById('v_'+q.k));const i=V.indexOf(SEL);selP(V[(i+(e.key==='ArrowRight'?1:V.length-1))%V.length].k)}
+ else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const V=[...document.querySelectorAll('#chart .pc')].map(el=>ALL.find(q=>q.k===el.id.slice(2))).filter(Boolean);if(!V.length)return;const i=Math.max(0,V.indexOf(SEL));selP(V[(i+(e.key==='ArrowRight'?1:V.length-1))%V.length].k)}
 });
 // ---- banks / programs
 // ---- banks A..Z (as PRO8): 26 banks x 64 programs 11..88 (Poly-800 numbering); A (and B in EX) = factory, read-only
@@ -218,20 +224,34 @@ if(typeof PRESETS_NATIVE!=='undefined')putFactory(0,PRESETS_NATIVE);
 if(!PURE_V&&typeof PRESETS_NATIVE2!=='undefined')putFactory(1,PRESETS_NATIVE2);
 let CB=0, CS=0, armed='';                                  // current bank / slot, two-step confirmation key
 const firstUser=()=>{for(let b=0;b<26;b++)if(!FAC.has(b)&&BK[b].every(x=>!x))return b;return -1};
-function saveUser(){const o={};BK.forEach((L,b)=>{if(!FAC.has(b)&&L.some(x=>x))o[LET[b]]=L});post({t:'save_user',json:JSON.stringify(o)})}
+function saveUserSlot(bank,slot){post({t:'save_user_slot',bank,slot,patch:BK[bank][slot]})}
+function hostUserWriteFailed(){toastMsg('COULD NOT SAVE USER BANK')}
+const patchName=p=>p&&typeof p.name==='string'?p.name:'';
 function setUser(d){   // from Application Support: {"C":[64 slots], ...}; an older flat list goes to the first free bank
- if(Array.isArray(d)){const b=firstUser();if(b>=0)d.slice(0,64).forEach((p,i)=>BK[b][i]=p)}else for(const k in d){const b=LET.indexOf(k);if(b>=0&&!FAC.has(b))d[k].slice(0,64).forEach((p,i)=>BK[b][i]=p)}
+ if(Array.isArray(d)){const b=firstUser();if(b>=0)d.slice(0,64).forEach((p,i)=>BK[b][i]=p)}else for(const k in d){const b=LET.indexOf(k);if(k.length===1&&b>=0&&!FAC.has(b)&&Array.isArray(d[k]))d[k].slice(0,64).forEach((p,i)=>BK[b][i]=p)}
 
  drawList()}
-function load(b,s){const pr=BK[b][s];CB=b;CS=s;if(!pr){drawList();return}CUR=Object.assign({},INIT,pr.p);
- VS=Object.assign({},VDEF,PURE_V?{}:(pr.v||{})); if('v_mg1dco' in VS){VS.v_mg1dco1=VS.v_mg1dco2=VS.v_mg1dco;delete VS.v_mg1dco}FXS=Object.assign({},FXDEF,{dl_on:0,rv_on:0},PURE_V?{}:(pr.fx||{}));post({t:'voice',p:VS});post({t:'fx',p:FXS});
- led.textContent=LET[b]+'-'+NUM(s);pname.textContent=(pr.name||'').slice(0,16);post({t:'preset',num:NUM(s),p:CUR,b,s,name:pname.textContent});paintP();drawList()}
+function load(b,s){const pr=BK[b][s];CB=b;CS=s;if(!pr){drawList();return}CUR={...INIT,...pr.p};
+ VS={...VDEF,...(PURE_V?{}:pr.v)}; if('v_mg1dco' in VS){VS.v_mg1dco1=VS.v_mg1dco2=VS.v_mg1dco;delete VS.v_mg1dco}FXS={...FXDEF,...(PURE_V?{}:pr.fx)};
+ led.textContent=LET[b]+'-'+NUM(s);pname.textContent=patchName(pr).slice(0,16);post({t:'preset',num:NUM(s),p:CUR,voice:VS,fx:FXS,b,s,name:pname.textContent});paintP();drawList()}
 function step1(d){const L=BK[CB];for(let k=1;k<=64;k++){const s=((CS+d*k)%64+64)%64;if(L[s]){load(CB,s);return}}}
 function drawList(){
  ptabs.innerHTML=[...LET].map((c,b)=>`<span class="${BK[b].some(x=>x)?'has':''} ${b===CB?'on':''}" onclick="setBank(${b})">${c}</span>`).join('');
  const q=(psearch.value||'').toUpperCase();
- plist.innerHTML=BK[CB].map((p,s)=>{const nm=p?(p.name||'').toUpperCase():'';if(q&&!nm.includes(q))return'';
-  return `<div class="${s===CS?(p?'on':'psel'):''} ${p?'':'empty'}" onclick="load(${CB},${s})"><span>${LET[CB]}-${NUM(s)}</span>${p?nm:'—'}</div>`}).join('')}
+ const entries=document.createDocumentFragment(), bank=CB;
+ BK[bank].forEach((patch,slot)=>{
+  const name=patchName(patch).toUpperCase();
+  if(q&&!name.includes(q))return;
+  const row=document.createElement('div'), label=document.createElement('span');
+  if(slot===CS)row.classList.add(patch?'on':'psel');
+  if(!patch)row.classList.add('empty');
+  label.textContent=LET[bank]+'-'+NUM(slot);
+  row.append(label,patch?name:'—');
+  row.onclick=()=>load(bank,slot);
+  entries.append(row);
+ });
+ plist.replaceChildren(entries)
+}
 psearch.oninput=()=>drawList();
 function toastMsg(t){toast.textContent=t;clearTimeout(toastMsg.t);toastMsg.t=setTimeout(()=>{toast.textContent='';armed=''},4000)}
 function confirm2(key,msg,go){if(armed===key){armed='';go()}else{armed=key;toastMsg(msg+' - CLICK AGAIN')}}
@@ -240,36 +260,38 @@ pdn.onclick=()=>step1(-1); pup.onclick=()=>step1(1);
 bankb.onclick=()=>{for(let k=1;k<=26;k++){const b=(CB+k)%26;if(BK[b].some(x=>x)){setBank(b);return}}};
 presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');presb.classList.toggle('on',pdrawer.classList.contains('on'));setb.classList.remove('on')};
 setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
-initb.onclick=()=>{CUR=Object.assign({},INIT);led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'edit',p:CUR});paintP()};
+initb.onclick=()=>{CUR=Object.assign({},INIT);led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'edit',led:'INIT',name:'INIT PROGRAM',p:CUR});if(!PURE_V){VS.v_gain=0;post({t:'voice',key:'v_gain',p:VS})}paintP()};
 panicb.onclick=()=>post({t:'panic'});
 psv.onclick=()=>{if(FAC.has(CB)){toastMsg('BANK '+LET[CB]+' IS FACTORY - CHOOSE A USER BANK');return}
- const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16), go=()=>{BK[CB][CS]={num:NUM(CS),name:nm,p:Object.assign({},CUR),v:Object.assign({},VS),fx:Object.assign({},FXS)};saveUser();
-  led.textContent=LET[CB]+'-'+NUM(CS);pname.textContent=nm;drawList();toastMsg('SAVED '+LET[CB]+'-'+NUM(CS))};
+ const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16), go=()=>{BK[CB][CS]={num:NUM(CS),name:nm,p:Object.assign({},CUR),v:Object.assign({},VS),fx:Object.assign({},FXS)};
+  led.textContent=LET[CB]+'-'+NUM(CS);pname.textContent=nm;drawList();toastMsg('SAVED '+LET[CB]+'-'+NUM(CS));saveUserSlot(CB,CS)};
  if(BK[CB][CS])confirm2('save'+CB+'-'+CS,'OVERWRITE '+LET[CB]+'-'+NUM(CS),go);else go()};
 pdel.onclick=()=>{if(FAC.has(CB)){toastMsg('FACTORY BANKS CANNOT BE CHANGED');return}if(!BK[CB][CS])return;
- confirm2('del'+CB+'-'+CS,'DELETE '+LET[CB]+'-'+NUM(CS),()=>{BK[CB][CS]=null;saveUser();drawList();toastMsg('DELETED')})};
+ confirm2('del'+CB+'-'+CS,'DELETE '+LET[CB]+'-'+NUM(CS),()=>{BK[CB][CS]=null;drawList();toastMsg('DELETED');saveUserSlot(CB,CS)})};
 impb.onclick=()=>{const b=FAC.has(CB)?firstUser():CB;if(b<0){toastMsg('NO FREE BANK');return}
  const go=()=>{impTarget=b;post({t:'import'})};if(BK[b].some(x=>x))confirm2('imp'+b,'REPLACE BANK '+LET[b],go);else go()};
 let impTarget=-1;
 function imported(r){toastMsg(r.msg.toUpperCase());if(!r.progs.length||impTarget<0)return;const b=impTarget;BK[b].fill(null);
- r.progs.slice(0,64).forEach((p,i)=>BK[b][i]=Object.assign(p,{name:(p.name||'').slice(0,16)}));saveUser();setBank(b)}
+ r.progs.slice(0,64).forEach((p,i)=>BK[b][i]=Object.assign(p,{name:(p.name||'').slice(0,16)}));setBank(b);post({t:'save_user_bank',bank:b,patches:BK[b]})}
 volsl.oninput=()=>post({t:'vol',db:+volsl.value});
 function segs(el,f){[...el.children].forEach(d=>d.onclick=()=>{[...el.children].forEach(x=>x.classList.toggle('on',x===d));f(d.dataset.v)})}
 
 // master tune (as PRO8): A = 415.0 .. 465.0 Hz in 0.1 Hz steps, remembered; button: back to 440
 let TUNE=4400;
-function setTune(t){TUNE=Math.min(4650,Math.max(4150,+t));s_tune.value=Math.round(TUNE);v_tune.textContent='A = '+(TUNE/10).toFixed(1)+' HZ';
- [...tunes.children].forEach(d=>d.classList.toggle('on',Math.abs(+d.dataset.v-TUNE)<0.6));post({t:'a4',hz:TUNE/10})}
+function setTune(t,send=true){TUNE=Math.min(4650,Math.max(4150,+t));s_tune.value=Math.round(TUNE);v_tune.textContent='A = '+(TUNE/10).toFixed(1)+' HZ';
+ [...tunes.children].forEach(d=>d.classList.toggle('on',Math.abs(+d.dataset.v-TUNE)<0.6));if(send)post({t:'a4',hz:TUNE/10})}
 s_tune.oninput=()=>setTune(s_tune.value); [...tunes.children].forEach(d=>d.onclick=()=>setTune(d.dataset.v));
 // ---- scale stage to the window
 const SH=PURE_V?560:850; stage.style.height=SH+'px';   // POLY-800 build: three rows only, shorter stage
 function fit(){const s=Math.min(innerWidth/1600,innerHeight/SH);stage.style.transform=`scale(${s})`;stage.style.left=((innerWidth-1600*s)/2)+'px';stage.style.top=((innerHeight-SH*s)/2)+'px'}
 addEventListener('resize',fit);fit();paintP();
 // plugin: the host answers 'ready' with hostInit({user, tune, vol, state}) - state = the project's saved sound
-function hostInit(o){ if(o.user)setUser(o.user); setTune((o.tune||440)*10); if(o.vol!==undefined){volsl.value=o.vol}
- if(o.state&&o.state.prog){const st=o.state;CUR=Object.assign({},INIT,st.prog);VS=Object.assign({},VDEF,PURE_V?{}:(st.voice||{}));FXS=Object.assign({},FXDEF,{dl_on:0,rv_on:0},PURE_V?{}:(st.fx||{}));
-  CB=st.b||0;CS=st.s||0;led.textContent=st.led||(LET[CB]+'-'+NUM(CS));pname.textContent=st.name||'';post({t:'edit',p:CUR});post({t:'voice',p:VS});post({t:'fx',p:FXS});paintP();drawList()}
+function hostParams(prog,fx,voice,tune,vol){Object.assign(CUR,prog);Object.assign(FXS,fx);Object.assign(VS,voice);setTune(tune*10,false);volsl.value=vol;paintP()}
+function hostState(o){ if(!o)return; setTune((o.tune||440)*10,false); if(o.vol!==undefined){volsl.value=o.vol}
+ if(o.state&&o.state.prog){const st=o.state;CUR={...INIT,...st.prog};VS={...VDEF,...(PURE_V?{}:st.voice)};FXS={...FXDEF,...(PURE_V?{}:st.fx)};
+  CB=st.b||0;CS=st.s||0;led.textContent=st.led||(LET[CB]+'-'+NUM(CS));pname.textContent=st.name||'';paintP();drawList()}
  else load(0,0)}
+function hostInit(o){ if(o.user)setUser(o.user); hostState(o)}
 // text fields keep the keyboard; everywhere else keys go to the host (musical typing, transport)
 for(const el of [pnm,psearch]){el.addEventListener('focus',()=>post({t:'textfocus',on:1}));el.addEventListener('blur',()=>post({t:'textfocus',on:0}))}
 post({t:'ready'});

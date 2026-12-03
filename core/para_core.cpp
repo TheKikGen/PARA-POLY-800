@@ -8,6 +8,13 @@
 #include <sstream>
 #include "p8_import.h"
 #include "platform.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -25,82 +32,323 @@ std::string json_dump(const Json& j) {
     return "null";
 }
 
+static double bounded(double value, double minimum, double maximum, double fallback = 0) {
+    return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
+}
+
+constexpr double MaxGainDb = 6;
+static float output_gain(float volume, float presetGain) {
+    constexpr float maxGain = 1.9952623f;   // +6 dB for the combined controls
+    return std::min(volume * presetGain, maxGain);
+}
+
 Core::Core(bool p) : pure(p), eng(48000), fx(48000) {
-    double t; if (platform::pref_get("tune", t) && t >= 415 && t <= 465) tune = t;
-    eng.a4 = tune;
-    p800::Prog P; eng.setProg(P, true);
+    double tuning = 440;
+    double saved;
+    if (platform::pref_get("tune", saved)) tuning = bounded(saved, 415, 465, 440);
+    voiceConfig.drift = 1;
+    for (unsigned i = 0; i < ParameterCount; ++i) {
+        const auto& parameter = Parameters[i];
+        const int initial = parameter.group == ParameterGroup::Tune ? parameter.units(tuning) : parameter.initial;
+        parameterValues[i].store(initial, std::memory_order_relaxed);
+        panelValues[i].store(initial, std::memory_order_relaxed);
+        panelChanges[i].store(false, std::memory_order_relaxed);
+    }
+    appliedParameters.fill(std::numeric_limits<int>::min());
+    sync_parameters(true);
 }
+Core::~Core() {
+    if (alive) alive->store(false, std::memory_order_release);
+}
+static std::mutex& user_file_mutex() { static std::mutex m; return m; }
+namespace {
+class UserFileLock {
+public:
+    explicit UserFileLock(const fs::path& path) {
+#ifdef _WIN32
+        file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        OVERLAPPED range{};
+        locked = file != INVALID_HANDLE_VALUE && LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &range);
+#else
+        file = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        locked = file >= 0 && flock(file, LOCK_EX) == 0;
+#endif
+    }
+    UserFileLock(const UserFileLock&) = delete;
+    UserFileLock& operator=(const UserFileLock&) = delete;
+    ~UserFileLock() {
+#ifdef _WIN32
+        if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+#else
+        if (file >= 0) close(file);
+#endif
+    }
+    explicit operator bool() const { return locked; }
+private:
+#ifdef _WIN32
+    HANDLE file;
+#else
+    int file;
+#endif
+    bool locked;
+};
+}
+
 std::string Core::user_file() const {
-    return (fs::u8path(platform::user_dir(pure ? "PARA-POLY-800" : "PARA-POLY-800EX")) / "user_presets.json").u8string();
+    const std::string dir = platform::user_dir(pure ? "PARA-POLY-800" : "PARA-POLY-800EX");
+    if (dir.empty()) return {};
+    return (fs::u8path(dir) / "user_presets.json").u8string();
 }
+void Core::publish() {
+    mailbox[writeSlot] = actions;
+    writeSlot = readySlot.exchange(writeSlot | Pending, std::memory_order_acq_rel) & ~Pending;
+}
+void Core::begin_block() {
+    bool preset = false;
+    if (readySlot.load(std::memory_order_acquire) & Pending) {
+        readSlot = readySlot.exchange(readSlot, std::memory_order_acq_rel) & ~Pending;
+        const auto next = mailbox[readSlot];
+        preset = next.presetRevision != appliedActions.presetRevision;
+        if (preset || next.panicRevision != appliedActions.panicRevision) all_off();
+        if (preset) eng.setBend(64);
+        appliedActions = next;
+    }
+    sync_parameters(preset);
+}
+void Core::reset() {
+    sus = false;
+    susHeld.reset();
+    midiHeld.reset();
+    clapNotes.fill(HeldNote{});
+    eng.reset();
+    if (!pure) fx.reset();
+}
+int Core::parameter_index(unsigned id) const {
+    for (unsigned i = 0; i < parameter_count(); ++i)
+        if (Parameters[i].id == id) return (int)i;
+    return -1;
+}
+double Core::parameter_value(unsigned index) const {
+    if (index >= parameter_count()) return 0.0;
+    return Parameters[index].plain(parameterValues[index].load(std::memory_order_relaxed));
+}
+bool Core::set_host_parameter(unsigned index, double value) {
+    if (index >= parameter_count() || !std::isfinite(value)) return false;
+    const auto& parameter = Parameters[index];
+    const int units = parameter.units(value);
+    if (parameterValues[index].exchange(units, std::memory_order_relaxed) == units) return false;
+    if (parameter.group != ParameterGroup::Tune && parameter.group != ParameterGroup::Volume)
+        parameterStateChanged.store(true, std::memory_order_relaxed);
+    dirtyParameters.store(true, std::memory_order_release);
+    return true;
+}
+void Core::sync_audio_parameters() { sync_parameters(); }
+
+void Core::sync_parameters(bool preset) {
+    if (!preset && !dirtyParameters.load(std::memory_order_relaxed)) return;
+    dirtyParameters.exchange(false, std::memory_order_acquire);
+    bool programChanged = false, filterChanged = false, voiceChanged = false;
+    for (unsigned i = 0; i < parameter_count(); ++i) {
+        const int value = parameterValues[i].load(std::memory_order_relaxed);
+        if (appliedParameters[i] == value) continue;
+        appliedParameters[i] = value;
+        const auto& parameter = Parameters[i];
+        if (parameter.apply) parameter.apply(program, voiceConfig, value);
+        switch (parameter.group) {
+        case ParameterGroup::Program: programChanged = true; break;
+        case ParameterGroup::Filter: filterChanged = true; break;
+        case ParameterGroup::Voice: voiceChanged = true; break;
+        case ParameterGroup::FX: {
+            const int encoded = parameter.is_fx_enum() ? value : (value * 65535 + parameter.max / 2) / parameter.max;
+            fx.set(parameter.fxIndex, encoded);
+            break;
+        }
+        case ParameterGroup::Tune: eng.a4 = parameter.plain(value); break;
+        case ParameterGroup::Volume:
+            volume = (float)std::pow(10.0, parameter.plain(value) / 20);
+            break;
+        case ParameterGroup::PresetGain:
+            presetGain = (float)std::pow(10.0, parameter.plain(value) / 20);
+            break;
+        }
+    }
+    if (preset || programChanged) eng.setProg(program, preset, preset);
+    else if (filterChanged) eng.set_filter_controls(program.cutoff, program.res, program.chorus != 0);
+    if (preset || voiceChanged) eng.setVoiceCfg(voiceConfig);
+}
+
 void Core::set_sample_rate(double s) {
-    std::lock_guard<std::mutex> l(m); sr = s;
-    eng.setSampleRate(s); fx.set_sample_rate(s); apply_fx(Json::parse(stFx.empty() ? "{}" : stFx));
+    eng.setSampleRate(s);
+    fx.set_sample_rate(s);
+    gainSmoothing = (float)(1 - std::exp(-1 / (0.005 * s)));
+    begin_block();
+    sync_parameters();
+    if (!pure) fx.reset();
+    outputGain = output_gain(volume, presetGain);
 }
 void Core::render(float* L, float* R, int n) {
-    std::lock_guard<std::mutex> l(m);
-    for (int i = 0; i < n; i++) { L[i] = (float)eng.tick(); R[i] = (float)eng.right(); }
-    fx.process2(L, R, n);
-    const float g = vol * presetGain; for (int i = 0; i < n; i++) { L[i] *= g; R[i] *= g; }
+    sync_parameters();
+    bool invalid = false;
+    for (int i = 0; i < n; ++i) {
+        const float left = (float)eng.tick(), right = (float)eng.right();
+        if (std::isfinite(left) && std::isfinite(right)) { L[i] = left; R[i] = right; }
+        else { L[i] = R[i] = 0; invalid = true; }
+    }
+    if (!pure) fx.process2(L, R, n);
+    const float targetGain = output_gain(volume, presetGain);
+    for (int i = 0; i < n; ++i) {
+        outputGain += gainSmoothing * (targetGain - outputGain);
+        const float left = L[i] * outputGain, right = R[i] * outputGain;
+        if (std::isfinite(left) && std::isfinite(right)) { L[i] = std::clamp(left, -1.0f, 1.0f); R[i] = std::clamp(right, -1.0f, 1.0f); }
+        else { L[i] = R[i] = 0; invalid = true; }
+    }
+    if (invalid) {
+        eng.clear_signal_state();
+        if (!pure) fx.reset();
+    }
 }
-void Core::all_off() { held.clear(); susHeld.clear(); eng.allOff(); }
-void Core::note(int key, bool on) {   // render thread (host events) - the caller does not hold m
-    std::lock_guard<std::mutex> l(m);
-    if (on) { susHeld.erase(key); held.insert(key); eng.noteOn(key); return; }
-    if (sus) { susHeld.insert(key); return; }
-    held.erase(key); eng.noteOff(key);
+void Core::all_off() {
+    sus = false;
+    susHeld.reset();
+    midiHeld.reset();
+    clapNotes.fill(HeldNote{});
+    eng.allOff();
+}
+void Core::clap_note_on(int port, int channel, int key, int32_t id) {
+    if (port != 0 || channel < 0 || channel >= 16 || key < 0 || key >= 128 || id < -1) return;
+    HeldNote* free = nullptr;
+    HeldNote* released = nullptr;
+    for (auto& held : clapNotes) {
+        if (held.key == key && held.channel == channel && held.port == port && held.id == id) {
+            held.down = true;
+            note(key, true);
+            return;
+        }
+        if (held.key < 0 && !free) free = &held;
+        if (!held.down && !released) released = &held;
+    }
+    auto* slot = free ? free : released;
+    if (!slot) return;
+    *slot = {port, channel, key, id, true};
+    note(key, true);
+}
+void Core::clap_note_end(int port, int channel, int key, int32_t id, bool choke) {
+    if (port < -1 || port > 0 || channel < -1 || channel >= 16 ||
+        key < -1 || key >= 128 || id < -1) return;
+    std::bitset<128> released, stillHeld;
+    for (auto& held : clapNotes) {
+        if (held.key < 0) continue;
+        const int pitch = p800::fold_key(held.key);
+        if ((held.down || choke) && (key == -1 || held.key == key) &&
+            (channel == -1 || held.channel == channel) && (port == -1 || held.port == port) &&
+            (id == -1 || held.id == id)) {
+            released.set(pitch);
+            if (choke) held = HeldNote{};
+            else held.down = false;
+        } else if (held.down) stillHeld.set(pitch);
+    }
+    released &= ~stillHeld;
+    for (int k = p800::KEY_LO; k <= p800::KEY_HI; ++k) if (released.test(k)) {
+        if (choke) { susHeld.reset(k); eng.choke(k); }
+        else note(k, false);
+    }
+}
+void Core::note(int key, bool on) {
+    if (key < 0 || key >= 128) return;
+    key = p800::fold_key(key);
+    if (on) { susHeld.reset(key); eng.noteOn(key); return; }
+    if (sus) { susHeld.set(key); return; }
+    eng.noteOff(key);
 }
 void Core::midi(uint8_t st, uint8_t d1, uint8_t d2) {
     const int t = st & 0xF0;
-    if (t == 0x90 && d2) { note(d1, true); return; }
-    if (t == 0x80 || t == 0x90) { note(d1, false); return; }
-    std::lock_guard<std::mutex> l(m);
-    if (t == 0xE0) eng.setBend(d2);                                         // MSB only, as the unit
-    else if (t == 0xB0 && d1 == 1) eng.setMod(d2);                          // joystick Y+ (MG -> DCO), measured on the unit
-    else if (t == 0xB0 && d1 == 64) { sus = d2 >= 64; if (!sus) { for (int k : susHeld) { held.erase(k); eng.noteOff(k); } susHeld.clear(); } }
+    d1 &= 0x7F;
+    d2 &= 0x7F;
+    if (t == 0x90 && d2) { midiHeld.set(d1); note(d1, true); return; }
+    if (t == 0x80 || t == 0x90) {
+        midiHeld.reset(d1);
+        const int target = p800::fold_key(d1);
+        for (int k = 0; k < 128; ++k)
+            if (midiHeld.test((size_t)k) && p800::fold_key(k) == target) return;
+        note(d1, false);
+        return;
+    }
+    if (t == 0xE0) eng.setBend(d2);
+    else if (t == 0xB0 && d1 == 1) eng.setMod(d2);
+    else if (t == 0xB0 && d1 == 64) {
+        sus = d2 >= 64;
+        if (!sus) {
+            for (int key = 0; key < 128; ++key) if (susHeld.test(key)) eng.noteOff(key);
+            susHeld.reset();
+        }
+    }
     else if (t == 0xB0 && (d1 == 120 || d1 == 123)) all_off();
 }
 void Core::set_host_tempo(double bpm, bool playing, double beats) {
-    std::lock_guard<std::mutex> l(m);
-    eng.setTempo(bpm); if (playing) eng.setClockBeats(beats);
+    eng.setTempo(bpm);
+    if (playing && std::isfinite(beats)) eng.setClockBeats(beats);
 }
 
-void Core::apply_prog(const Json& p, bool programChange) {   // panel program (raw Poly-800 values) -> engine
-    p800::Prog P;
-    P.dbl = p["double"].i(); P.interval = p["interval"].i(); P.detune = p["detune"].i();
-    const char* ft[4] = {"16", "8", "4", "2"};
-    for (int c = 0; c < 2; c++) {
-        std::string pre = "dco" + std::to_string(c + 1) + "_";
-        P.oct[c] = p[pre + "oct"].i(1); P.wave[c] = p[pre + "wave"].i(); P.level[c] = p[pre + "level"].i(31);
-        for (int f = 0; f < 4; f++) P.feet[c][f] = p[pre + ft[f]].i();
+bool Core::set_panel_parameter(unsigned index, double value, bool record) {
+    if (index >= parameter_count()) return false;
+    const int units = Parameters[index].units(value);
+    if (!record) panelChanges[index].store(false, std::memory_order_relaxed);
+    if (parameterValues[index].exchange(units, std::memory_order_relaxed) == units) return false;
+    if (record) {
+        panelValues[index].store(units, std::memory_order_relaxed);
+        panelChanges[index].store(true, std::memory_order_release);
+        panelDirty.store(true, std::memory_order_release);
     }
-    P.cutoff = p["cutoff"].i(99); P.res = p["resonance"].i(); P.kbd = p["kbd_track"].i();
-    const char* sn[6] = {"attack", "decay", "break", "slope", "sustain", "release"}; const int dd[6] = {0, 31, 31, 31, 31, 0};
-    for (int e = 0; e < 3; e++) for (int i = 0; i < 6; i++) P.deg[e][i] = p["deg" + std::to_string(e + 1) + "_" + sn[i]].i(dd[i]);
-    P.mgFreq = p["mg_freq"].i(); P.mgDelay = p["mg_delay"].i(); P.mgDco = p["mg_dco"].i(); P.mgVcf = p["mg_vcf"].i();
-    P.egInt = p["eg_int"].i(); P.egPol = p["eg_polarity"].i(); P.egTrig = p["eg_trig"].i(1); P.noiseLv = p["noise"].i();
-    P.chorus = p["chorus_off"].i(1) ? 0 : 1;
-    if (programChange) { all_off(); eng.setBend(64); eng.setProg(P, true); } else eng.setProg(P, false, false);
+    return true;
 }
-void Core::apply_voice(const Json& v) {
-    p800::VoiceCfg c;
-    if (!pure) {
-        c.mode = v["v_mode"].i(); c.type = v["v_vcf"].i(); c.spread = v["v_spread"].i(); c.drift = v["v_drift"].i(1);
-        c.unin = v["v_unin"].i(8); c.udet = v["v_udet"].i(3); c.uwid = v["v_uwid"].i(5); c.porta = v["v_porta"].i();
-        c.mgsync = v["v_mgsync"].i(); c.mg1sync = v["v_mg1sync"].i(); c.mg1wave = v["v_mg1wave"].i(); c.mg1freq = v["v_mg1freq"].i(6);
-        c.mg1delay = v["v_mg1delay"].i(); c.mg1dco1 = v["v_mg1dco1"].i(v["v_mg1dco"].i()); c.mg1dco2 = v["v_mg1dco2"].i(v["v_mg1dco"].i());
-        c.mg1vcf = v["v_mg1vcf"].i(); c.mg1amp = v["v_mg1amp"].i();
-        presetGain = (float)std::pow(10.0, v["v_gain"].num(0) / 20);
-    } else { c.drift = 1; presetGain = 1; }
-    eng.setVoiceCfg(c);
+
+bool Core::apply_panel_parameters(const Json& values, ParameterGroup group, const std::string& key, bool record) {
+    bool changed = false;
+    for (unsigned i = 0; i < parameter_count(); ++i) {
+        const auto& parameter = Parameters[i];
+        if (parameter.section() != group || (!key.empty() && key != parameter.key)) continue;
+        const bool inverted = parameter.id == 48;
+        double fallback = parameter.plain(parameter.initial);
+        if (inverted) fallback = 1 - fallback;
+        // Early presets used one MG1 pitch depth for both oscillators.
+        if (parameter.id == 133 || parameter.id == 134) fallback = values["v_mg1dco"].num(fallback);
+        const double raw = values[parameter.key].num(fallback);
+        const double plain = std::isfinite(raw) ? (inverted ? 1 - raw : raw) : parameter.plain(parameter.initial);
+        changed |= set_panel_parameter(i, plain, record);
+    }
+    return changed;
 }
-void Core::apply_fx(const Json& f) {   // panel values 0..99, types 0..2, switches 0/1 -> FX 0..65535
-    auto u = [&](const char* k, int d) { return (int)std::lround(f[k].i(d) * 65535.0 / 99); };
-    auto e3 = [&](const char* k, int d) { return f[k].i(d) * 21846; };
-    auto sw = [&](const char* k) { return !pure && f[k].i() ? 65535 : 0; };
-    fx.set(0, 0); fx.set(5, sw("dl_on")); fx.set(6, e3("dl_type", 0)); fx.set(7, 0); fx.set(8, u("dl_time", 39)); fx.set(10, u("dl_fb", 35));
-    fx.set(11, u("dl_tone", 50)); fx.set(12, u("dl_mix", 25)); fx.set(13, sw("rv_on")); fx.set(14, e3("rv_type", 1)); fx.set(15, u("rv_size", 55));
-    fx.set(16, u("rv_pre", 15)); fx.set(17, u("rv_damp", 40)); fx.set(18, u("rv_mix", 25)); fx.set(19, u("rv_shim", 0));
+
+std::string Core::state_parameters(ParameterGroup group) const {
+    Json values;
+    values.type = Json::Obj;
+    for (unsigned i = 0; i < parameter_count(); ++i) {
+        const auto& parameter = Parameters[i];
+        if (parameter.section() != group) continue;
+        auto& value = values.o[parameter.key];
+        value.type = Json::Num;
+        value.n = parameter.id == 48 ? 1 - parameter_value(i) : parameter_value(i);
+    }
+    return json_dump(values);
+}
+std::string Core::state_program() const {
+    return parameterStateChanged.load(std::memory_order_relaxed) ? state_parameters(ParameterGroup::Program) : "null";
+}
+std::string Core::state_object_json() const {
+    return "{\"prog\":" + state_program() +
+           ",\"voice\":" + state_parameters(ParameterGroup::Voice) +
+           ",\"fx\":" + state_parameters(ParameterGroup::FX) +
+           ",\"b\":" + std::to_string(stB) + ",\"s\":" + std::to_string(stS) +
+           ",\"led\":" + json_quote(stLed) + ",\"name\":" + json_quote(stName) + "}";
+}
+void Core::send_parameter_values() {
+    const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
+    const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
+    const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
+    if (js) js("hostParams(" + state_parameters(ParameterGroup::Program) + "," +
+               state_parameters(ParameterGroup::FX) + "," + state_parameters(ParameterGroup::Voice) + "," +
+               json_num(tune) + "," + json_num(vol) + ")");
 }
 
 static std::string prog_json(const std::array<uint8_t, 21>& r, int num, const std::string& name) {   // Mk I record -> panel values
@@ -119,60 +367,223 @@ static std::string prog_json(const std::array<uint8_t, 21>& r, int num, const st
     return "{\"num\":" + std::to_string(num) + ",\"name\":" + json_quote(name) + ",\"p\":" + s + "}}";
 }
 void Core::do_import() {
-    std::string path = platform::pick_open({"wav", "aif", "aiff", "syx"}); if (path.empty()) return;
+    const auto coreAlive = alive;
+    std::string path = platform::pick_open({"wav", "aif", "aiff", "syx"});
+    if (!coreAlive->load(std::memory_order_acquire) || path.empty()) return;
     fs::path fp = fs::u8path(path); std::string ext = fp.extension().u8string(), base = fp.stem().u8string();
-    for (auto& c : ext) c = (char)std::tolower((unsigned char)c);
-    for (auto& c : base) c = (char)std::toupper((unsigned char)c);
+    for (auto& c : ext) if ((unsigned char)c >= 'A' && (unsigned char)c <= 'Z') c = (char)(c + ('a' - 'A'));
+    for (auto& c : base) if ((unsigned char)c >= 'a' && (unsigned char)c <= 'z') c = (char)(c - ('a' - 'A'));
     p8imp::Result r;
-    if (ext == ".syx") { std::ifstream f(fp, std::ios::binary); std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {}); r = p8imp::decode_sysex(d); }
+    if (ext == ".syx") {
+        std::ifstream f(fp, std::ios::binary);
+        std::vector<uint8_t> data;
+        if (p8imp::read_bounded(f, data, p8imp::MaxSysExBytes)) r = p8imp::decode_sysex(data);
+        else r.msg = "cannot read the SysEx file or file too large";
+    }
     else { std::vector<float> x; double fsr = 0; if (!platform::read_audio(path, x, fsr)) r.msg = "cannot read the audio file"; else r = p8imp::decode_tape(x, fsr); }
+    auto utf8_prefix = [](const std::string& s, size_t maxBytes) {
+        if (s.size() <= maxBytes) return s;
+        size_t n = maxBytes;
+        while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) --n;
+        return s.substr(0, n);
+    };
+    const std::string shortBase = utf8_prefix(base, 12);
     std::string arr = "[";
     for (size_t i = 0; i < r.progs.size(); i++) { int num = (int)(i / 8 + 1) * 10 + (int)(i % 8) + 1; if (i) arr += ",";
-        arr += prog_json(r.progs[i], num, base.substr(0, 12) + " " + std::to_string(num)); }
+        arr += prog_json(r.progs[i], num, shortBase + " " + std::to_string(num)); }
     arr += "]";
+    if (!coreAlive->load(std::memory_order_acquire)) return;
     if (js) js("imported({\"name\":" + json_quote(base) + ",\"msg\":" + json_quote(r.msg) + ",\"progs\":" + arr + "})");
+}
+
+void Core::handle_json(const std::string& msg) {
+    if (msg.size() <= 2 * p8imp::MaxStateBytes) handle(Json::parse(msg));
 }
 
 void Core::handle(const Json& msg) {
     const std::string t = msg["t"].str();
     if (t == "ready") {   // panel loaded: user banks, tuning, volume and the saved sound
-        std::ifstream f(fs::u8path(user_file())); std::stringstream ss; ss << f.rdbuf(); std::string user = ss.str(); if (user.empty()) user = "null";
-        std::string st = stProg.empty() ? "null" : "{\"prog\":" + stProg + ",\"voice\":" + (stVoice.empty() ? "{}" : stVoice) + ",\"fx\":" + (stFx.empty() ? "{}" : stFx) +
-            ",\"b\":" + std::to_string(stB) + ",\"s\":" + std::to_string(stS) + ",\"led\":" + json_quote(stLed) + ",\"name\":" + json_quote(stName) + "}";
-        if (js) js("hostInit({\"user\":" + user + ",\"tune\":" + json_num(tune) + ",\"vol\":" + json_num(volDb) + ",\"state\":" + st + "})");
+        std::string user = "null";
+        const std::string path = user_file();
+        if (!path.empty()) {
+            std::lock_guard<std::mutex> fl(user_file_mutex());
+            std::ifstream f(fs::u8path(path), std::ios::binary);
+            std::string raw;
+            if (p8imp::read_bounded(f, raw, p8imp::MaxStateBytes)) {
+                const auto bank = Json::parse(raw);
+                if (bank.type == Json::Obj || bank.type == Json::Arr) user = json_dump(bank);
+            }
+        }
+        std::string jsCmd;
+        std::function<void(const std::string&)> jsCallback;
+        {
+            std::lock_guard<std::mutex> l(controlMutex);
+            const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
+            const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
+            const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
+            const std::string payload = "{\"user\":" + user +
+                                        ",\"tune\":" + json_num(tune) +
+                                        ",\"vol\":" + json_num(vol) +
+                                        ",\"state\":" + state_object_json() + "}";
+            jsCmd = "hostInit(JSON.parse(" + json_quote(payload) + "))";
+            jsCallback = js;
+        }
+        if (jsCallback) jsCallback(jsCmd);
         return;
     }
     if (t == "import") { do_import(); return; }
-    if (t == "save_user") { std::ofstream f(fs::u8path(user_file()), std::ios::binary | std::ios::trunc); f << msg["json"].str(); return; }
-    std::lock_guard<std::mutex> l(m);
-    if (t == "preset") {
-        stProg = json_dump(msg["p"]); stB = msg["b"].i(); stS = msg["s"].i(); stName = msg["name"].str();
-        char led[16]; snprintf(led, sizeof led, "%c-%d", 'A' + std::clamp(stB, 0, 25), msg["num"].i(11)); stLed = led;
-        apply_prog(msg["p"], true);
+    if (t == "save_user_slot" || t == "save_user_bank") {
+        const int first = pure ? 1 : 2;
+        const int index = msg["bank"].i(-1);
+        if (index < first || index >= 26) return;
+        const bool wholeBank = t == "save_user_bank";
+        const int slot = msg["slot"].i(-1);
+        const auto& patches = msg["patches"];
+        const auto& patch = msg["patch"];
+        if (wholeBank) {
+            if (patches.type != Json::Arr || patches.a.size() != 64) return;
+            for (const auto& entry : patches.a)
+                if (entry.type != Json::Obj && entry.type != Json::Null) return;
+        } else if (slot < 0 || slot >= 64 || !msg.o.count("patch") ||
+                   (patch.type != Json::Obj && patch.type != Json::Null)) return;
+        const std::string path = user_file();
+        const bool saved = [&] {
+            if (path.empty()) return false;
+            std::lock_guard<std::mutex> fl(user_file_mutex());
+            const UserFileLock lock(fs::u8path(path + ".lock"));
+            if (!lock) return false;
+            const fs::path dst = fs::u8path(path);
+            Json banks;
+            banks.type = Json::Obj;
+            std::error_code ec;
+            if (fs::exists(dst, ec)) {
+                std::ifstream f(dst, std::ios::binary);
+                std::string raw;
+                if (!p8imp::read_bounded(f, raw, p8imp::MaxStateBytes)) return false;
+                auto previous = Json::parse(raw);
+                if (previous.type == Json::Obj) banks = std::move(previous);
+                else if (previous.type == Json::Arr) banks.o[std::string(1, char('A' + first))] = std::move(previous);
+                else return false;
+            } else if (ec) return false;
+            auto& bank = banks.o[std::string(1, char('A' + index))];
+            if (wholeBank) bank = patches;
+            else {
+                if (bank.type != Json::Null && bank.type != Json::Arr) return false;
+                bank.type = Json::Arr;
+                bank.a.resize(64);
+                bank.a[slot] = patch;
+            }
+            const std::string data = json_dump(banks);
+            if (data.size() > p8imp::MaxStateBytes) return false;
+            const fs::path tmp = fs::u8path(path + ".tmp");
+            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+            f << data;
+            f.close();
+            if (f) {
+                fs::rename(tmp, dst, ec);
+                if (!ec) return true;
+            }
+            fs::remove(tmp, ec);
+            return false;
+        }();
+        if (!saved && js) js("hostUserWriteFailed()");
+        return;
     }
-    else if (t == "edit") { stProg = json_dump(msg["p"]); apply_prog(msg["p"], false); }
-    else if (t == "voice") { stVoice = json_dump(msg["p"]); apply_voice(msg["p"]); }
-    else if (t == "fx") { stFx = json_dump(msg["p"]); apply_fx(msg["p"]); }
-    else if (t == "vol") { volDb = msg["db"].num(0); vol = (float)std::pow(10.0, volDb / 20); }
-    else if (t == "a4") { tune = std::clamp(msg["hz"].num(440), 415.0, 465.0); eng.a4 = tune; platform::pref_set("tune", tune); }
-    else if (t == "panic") all_off();
+    std::function<void(bool)> notifyChanged;
+    bool notifyRecord = false;
+    {
+        std::lock_guard<std::mutex> l(controlMutex);
+        if (t == "preset") {
+            stB = std::clamp(msg["b"].i(), 0, 25); stS = std::clamp(msg["s"].i(), 0, 63); stName = msg["name"].str();
+            char led[16]; snprintf(led, sizeof led, "%c-%d", 'A' + stB, msg["num"].i(11)); stLed = led;
+            apply_panel_parameters(msg["p"], ParameterGroup::Program, {}, false);
+            if (msg.has("voice")) apply_panel_parameters(msg["voice"], ParameterGroup::Voice, {}, false);
+            if (msg.has("fx")) apply_panel_parameters(msg["fx"], ParameterGroup::FX, {}, false);
+            parameterStateChanged.store(true, std::memory_order_relaxed);
+            ++actions.presetRevision;
+            publish();
+            dirtyParameters.store(true, std::memory_order_release);
+            notifyChanged = parameters_changed;
+            notifyRecord = false;
+        } else if (t == "edit" || t == "voice" || t == "fx") {
+            const auto group = t == "edit" ? ParameterGroup::Program : t == "voice" ? ParameterGroup::Voice : ParameterGroup::FX;
+            const auto& key = msg["key"].str();
+            if (t == "edit") {
+                if (msg.has("led")) stLed = msg["led"].str();
+                if (msg.has("name")) stName = msg["name"].str();
+            }
+            parameterStateChanged.store(true, std::memory_order_relaxed);
+            if (apply_panel_parameters(msg["p"], group, key, !key.empty())) {
+                dirtyParameters.store(true, std::memory_order_release);
+                notifyChanged = parameters_changed;
+                notifyRecord = !key.empty();
+            }
+        } else if (t == "vol" || t == "a4") {
+            const bool tune = t == "a4";
+            const int index = parameter_index(tune ? 90 : 91);
+            if (index < 0) return;
+            const double value = tune ? bounded(msg["hz"].num(440), 415, 465, 440) :
+                                        bounded(msg["db"].num(0), -96, MaxGainDb);
+            if (!set_panel_parameter((unsigned)index, value, true)) return;
+            dirtyParameters.store(true, std::memory_order_release);
+            if (tune) platform::pref_set("tune", parameter_value((unsigned)index));
+            notifyChanged = parameters_changed;
+            notifyRecord = true;
+        } else if (t == "panic") {
+            ++actions.panicRevision;
+            publish();
+        }
+    }
+    if (notifyChanged) notifyChanged(notifyRecord);
 }
 
 std::string Core::get_state() {
-    std::lock_guard<std::mutex> l(m);
-    return "{\"v\":1,\"prog\":" + (stProg.empty() ? "null" : stProg) + ",\"voice\":" + (stVoice.empty() ? "null" : stVoice) +
-           ",\"fx\":" + (stFx.empty() ? "null" : stFx) + ",\"b\":" + std::to_string(stB) + ",\"s\":" + std::to_string(stS) +
-           ",\"led\":" + json_quote(stLed) + ",\"name\":" + json_quote(stName) + ",\"vol\":" + json_num(volDb) + "}";
+    std::lock_guard<std::mutex> l(controlMutex);
+    const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
+    const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
+    const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
+    return "{\"v\":1,\"prog\":" + state_parameters(ParameterGroup::Program) + ",\"voice\":" + state_parameters(ParameterGroup::Voice) +
+           ",\"fx\":" + state_parameters(ParameterGroup::FX) +
+           ",\"b\":" + std::to_string(stB) + ",\"s\":" + std::to_string(stS) +
+           ",\"led\":" + json_quote(stLed) + ",\"name\":" + json_quote(stName) +
+           ",\"a4\":" + json_num(tune) +
+           ",\"vol\":" + json_num(vol) + "}";
 }
 bool Core::set_state(const std::string& d) {
-    Json j = Json::parse(d); if (j.type != Json::Obj) return false;
-    std::lock_guard<std::mutex> l(m);
-    if (j.has("prog")) { stProg = json_dump(j["prog"]); apply_prog(j["prog"], true); }
-    if (j.has("voice")) { stVoice = json_dump(j["voice"]); apply_voice(j["voice"]); }
-    if (j.has("fx")) { stFx = json_dump(j["fx"]); apply_fx(j["fx"]); }
-    stB = j["b"].i(); stS = j["s"].i(); stLed = j["led"].str(); stName = j["name"].str();
-    volDb = j["vol"].num(0); vol = (float)std::pow(10.0, volDb / 20);
-    if (js) js("location.reload()");   // an open panel picks the restored sound up through 'ready'
+    if (d.size() > p8imp::MaxStateBytes) return false;
+    const Json j = Json::parse(d);
+    if (j.type != Json::Obj) return false;
+    std::string jsCmd;
+    std::function<void(const std::string&)> jsCallback;
+    {
+        std::lock_guard<std::mutex> l(controlMutex);
+        if (j.o.count("prog")) {
+            apply_panel_parameters(j["prog"], ParameterGroup::Program, {}, false);
+            parameterStateChanged.store(true, std::memory_order_relaxed);
+            ++actions.presetRevision;
+        }
+        if (j.o.count("voice")) apply_panel_parameters(j["voice"], ParameterGroup::Voice, {}, false);
+        if (j.o.count("fx")) apply_panel_parameters(j["fx"], ParameterGroup::FX, {}, false);
+        stB = std::clamp(j["b"].i(), 0, 25); stS = std::clamp(j["s"].i(), 0, 63);
+        stLed = j["led"].str(); stName = j["name"].str();
+        const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
+        if (tuneIdx >= 0 && j.has("a4"))
+            set_panel_parameter((unsigned)tuneIdx, bounded(j["a4"].num(440), 415, 465, 440), false);
+        if (volIdx >= 0)
+            set_panel_parameter((unsigned)volIdx, bounded(j["vol"].num(), -96, MaxGainDb), false);
+        publish();
+        dirtyParameters.store(true, std::memory_order_release);
+        if (js) {
+            const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
+            const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
+            const std::string payload = "{\"state\":" + state_object_json() +
+                                        ",\"tune\":" + json_num(tune) +
+                                        ",\"vol\":" + json_num(vol) + "}";
+            jsCmd = "hostState(JSON.parse(" + json_quote(payload) + "))";
+            jsCallback = js;
+        }
+    }
+    if (jsCallback && !jsCmd.empty()) jsCallback(jsCmd);
     return true;
 }
 

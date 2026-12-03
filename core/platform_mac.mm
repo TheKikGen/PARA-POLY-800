@@ -5,6 +5,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <AudioToolbox/AudioToolbox.h>
 #include "platform.h"
+#include "p8_import.h"
 
 namespace para::platform {
 
@@ -21,22 +22,54 @@ std::string pick_open(const std::vector<std::string>& exts) {
     return [o runModal] == NSModalResponseOK ? (o.URL.path.UTF8String ?: "") : "";
 }
 bool read_audio(const std::string& path, std::vector<float>& out, double& sr) {
-    ExtAudioFileRef f; NSURL* u = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
-    if (ExtAudioFileOpenURL((__bridge CFURLRef)u, &f) != noErr) return false;
-    AudioStreamBasicDescription in{}; UInt32 sz = sizeof(in); ExtAudioFileGetProperty(f, kExtAudioFileProperty_FileDataFormat, &sz, &in); sr = in.mSampleRate;
-    const int nch = std::max(1, (int)in.mChannelsPerFrame);
-    AudioStreamBasicDescription fm{sr, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, (UInt32)(4 * nch), 1, (UInt32)(4 * nch), (UInt32)nch, 32, 0};
-    ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof(fm), &fm);
-    std::vector<float> buf(65536 * nch);
-    for (;;) { AudioBufferList bl; bl.mNumberBuffers = 1; bl.mBuffers[0].mNumberChannels = nch; bl.mBuffers[0].mDataByteSize = (UInt32)(buf.size() * 4); bl.mBuffers[0].mData = buf.data();
-        UInt32 fr = 65536; if (ExtAudioFileRead(f, &fr, &bl) != noErr || fr == 0) break; for (UInt32 i = 0; i < fr; i++) out.push_back(buf[i * nch]); }
-    ExtAudioFileDispose(f); return !out.empty();
+    out.clear();
+    NSString* nsPath = [NSString stringWithUTF8String:path.c_str()];
+    if (!nsPath) return false;
+    ExtAudioFileRef f; NSURL* u = [NSURL fileURLWithPath:nsPath];
+    if (!u || ExtAudioFileOpenURL((__bridge CFURLRef)u, &f) != noErr) return false;
+    AudioStreamBasicDescription in{};
+    UInt32 sz = sizeof in;
+    if (ExtAudioFileGetProperty(f, kExtAudioFileProperty_FileDataFormat, &sz, &in) != noErr ||
+        !p8imp::valid_tape_rate(in.mSampleRate) || !in.mChannelsPerFrame || in.mChannelsPerFrame > 64) {
+        ExtAudioFileDispose(f);
+        return false;
+    }
+    sr = in.mSampleRate;
+    const UInt32 channels = in.mChannelsPerFrame;
+    constexpr UInt32 Block = 4096;
+    const UInt32 bytesPerFrame = (UInt32)sizeof(float) * channels;
+    AudioStreamBasicDescription fm{sr, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                   bytesPerFrame, 1, bytesPerFrame, channels, 32, 0};
+    if (ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof fm, &fm) != noErr) {
+        ExtAudioFileDispose(f);
+        return false;
+    }
+    std::vector<float> buf(Block * channels);
+    bool ok = true;
+    for (;;) {
+        AudioBufferList bl{1, {{channels, Block * bytesPerFrame, buf.data()}}};
+        UInt32 frames = Block;
+        if (ExtAudioFileRead(f, &frames, &bl) != noErr || frames > p8imp::MaxTapeSamples - out.size()) {
+            ok = false;
+            break;
+        }
+        if (!frames) break;
+        for (UInt32 i = 0; i < frames; ++i) out.push_back(buf[i * channels]);
+    }
+    ExtAudioFileDispose(f);
+    return ok && !out.empty();
 }
+
 static NSUserDefaults* prefs() { static NSUserDefaults* u = [[NSUserDefaults alloc] initWithSuiteName:@"com.mtzvfilm.parapoly800"]; return u; }
 bool pref_get(const char* key, double& v) {
-    NSString* k = [NSString stringWithUTF8String:key]; if (![prefs() objectForKey:k]) return false;
+    if (!key) return false;
+    NSString* k = [NSString stringWithUTF8String:key]; if (!k || ![prefs() objectForKey:k]) return false;
     v = [prefs() doubleForKey:k]; return true;
 }
-void pref_set(const char* key, double v) { [prefs() setDouble:v forKey:[NSString stringWithUTF8String:key]]; }
+void pref_set(const char* key, double v) {
+    if (!key) return;
+    NSString* k = [NSString stringWithUTF8String:key];
+    if (k) [prefs() setDouble:v forKey:k];
+}
 
 }  // namespace para::platform

@@ -5,20 +5,40 @@
 #import <WebKit/WebKit.h>
 #include "gui.h"
 
+// Distinct Obj-C class names per plugin variant so PARA-POLY-800 and PARA-POLY-800EX never collide in the same DAW process.
+#if PARA_PURE
+#define PP_WEBVIEW_CLASS PP800PureWebView
+#define PP_BRIDGE_CLASS PP800PureBridge
+#else
+#define PP_WEBVIEW_CLASS PP800ExWebView
+#define PP_BRIDGE_CLASS PP800ExBridge
+#endif
+
+static inline bool is_panel_arrow_key(NSEvent* e) {
+    const unsigned short kc = e.keyCode;
+    return kc >= 123 && kc <= 126;   // Left / Right / Down / Up arrows used for panel parameter navigation
+}
+
 // the web view hands key presses to the host (Logic's Musical Typing, transport keys, ...) unless the user is typing
-// into a text field of the panel (preset name, search): otherwise the host saw the key-down but never the key-up
-@interface PPWebView : WKWebView { @public bool textFocus; } @end
-@implementation PPWebView
-- (void)keyDown:(NSEvent*)e { if (textFocus) [super keyDown:e]; else [self.nextResponder keyDown:e]; }
-- (void)keyUp:(NSEvent*)e { if (textFocus) [super keyUp:e]; else [self.nextResponder keyUp:e]; }
+// into a text field of the panel (preset name, search) or using arrow keys to step parameters
+@interface PP_WEBVIEW_CLASS : WKWebView { @public bool textFocus; } @end
+@implementation PP_WEBVIEW_CLASS
+- (void)keyDown:(NSEvent*)e { if (textFocus || is_panel_arrow_key(e)) [super keyDown:e]; else [self.nextResponder keyDown:e]; }
+- (void)keyUp:(NSEvent*)e { if (textFocus || is_panel_arrow_key(e)) [super keyUp:e]; else [self.nextResponder keyUp:e]; }
 - (void)flagsChanged:(NSEvent*)e { if (textFocus) [super flagsChanged:e]; else [self.nextResponder flagsChanged:e]; }
 - (BOOL)performKeyEquivalent:(NSEvent*)e { return textFocus ? [super performKeyEquivalent:e] : NO; }
 @end
-@interface PPBridge : NSObject <WKScriptMessageHandler> { @public para::Core* core; PPWebView* __weak view; } @end
-@implementation PPBridge
+@interface PP_BRIDGE_CLASS : NSObject <WKScriptMessageHandler> { @public para::Core* core; PP_WEBVIEW_CLASS* __weak view; } @end
+@implementation PP_BRIDGE_CLASS
 - (void)userContentController:(WKUserContentController*)uc didReceiveScriptMessage:(WKScriptMessage*)msg {
+    (void)uc;
     NSDictionary* m = msg.body; if (![m isKindOfClass:[NSDictionary class]]) return;
-    if ([m[@"t"] isEqualToString:@"textfocus"]) { PPWebView* v = view; if (v) v->textFocus = [m[@"on"] intValue] != 0; return; }
+    id tVal = m[@"t"];
+    if ([tVal isKindOfClass:[NSString class]] && [tVal isEqualToString:@"textfocus"]) {
+        PP_WEBVIEW_CLASS* v = view;
+        if (v) v->textFocus = [m[@"on"] respondsToSelector:@selector(intValue)] && [m[@"on"] intValue] != 0;
+        return;
+    }
     if (![NSJSONSerialization isValidJSONObject:m]) return;
     NSData* j = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
     if (core && j) core->handle_json(std::string((const char*)j.bytes, j.length));
@@ -27,40 +47,48 @@
 
 namespace paragui {
 
-struct View { para::Core* core; PPWebView* web; PPBridge* bridge; };
+struct View { para::Core* core; PP_WEBVIEW_CLASS* web; PP_BRIDGE_CLASS* bridge; };
 
 const char* window_api() { return CLAP_WINDOW_API_COCOA; }
-void post_main(std::function<void()> f) { dispatch_async(dispatch_get_main_queue(), ^{ f(); }); }
 
 View* create(para::Core* core, const std::string& resources, uint32_t w, uint32_t h) {
     View* v = new View{core, nil, nil};
-    WKWebViewConfiguration* cfg = [WKWebViewConfiguration new]; v->bridge = [PPBridge new]; v->bridge->core = core;
+    WKWebViewConfiguration* cfg = [WKWebViewConfiguration new]; v->bridge = [PP_BRIDGE_CLASS new]; v->bridge->core = core;
     [cfg.userContentController addScriptMessageHandler:v->bridge name:@"ab"];
-    v->web = [[PPWebView alloc] initWithFrame:NSMakeRect(0, 0, w, h) configuration:cfg]; v->bridge->view = v->web;
+    v->web = [[PP_WEBVIEW_CLASS alloc] initWithFrame:NSMakeRect(0, 0, w, h) configuration:cfg]; v->bridge->view = v->web;
     v->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [v->web setValue:@NO forKey:@"drawsBackground"];
-    __weak PPWebView* weak = v->web;
+    __weak PP_WEBVIEW_CLASS* weak = v->web;
     core->js = [weak](const std::string& s) {
-        NSString* js = [NSString stringWithUTF8String:s.c_str()]; if (!js) return;
+        NSString* js = [NSString stringWithUTF8String:s.c_str()];
+        if (!js && !s.empty()) js = [[NSString alloc] initWithBytes:s.data() length:s.size() encoding:NSISOLatin1StringEncoding];
+        if (!js) return;
         dispatch_async(dispatch_get_main_queue(), ^{ WKWebView* wv = weak; if (wv) [wv evaluateJavaScript:js completionHandler:nil]; });
     };
-    NSString* dir = [NSString stringWithUTF8String:resources.c_str()] ?: @"";
-    NSURL* u = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"ui.html"]];
-    [v->web loadFileURL:u allowingReadAccessToURL:[u URLByDeletingLastPathComponent]];
+    if (!resources.empty()) {
+        NSString* dir = [NSString stringWithUTF8String:resources.c_str()];
+        if (dir && dir.length > 0) {
+            NSURL* u = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"ui.html"]];
+            [v->web loadFileURL:u allowingReadAccessToURL:[u URLByDeletingLastPathComponent]];
+        }
+    }
     return v;
 }
 void destroy(View* v) {
     if (!v) return;
-    v->core->js = nullptr;
+    if (v->core) v->core->js = nullptr;
+    if (v->bridge) { v->bridge->core = nullptr; v->bridge->view = nil; }
     [v->web.configuration.userContentController removeScriptMessageHandlerForName:@"ab"];
     [v->web removeFromSuperview]; v->web = nil; v->bridge = nil;
     delete v;
 }
 bool set_parent(View* v, const clap_window_t* win) {
+    if (!win || (win->api && strcmp(win->api, CLAP_WINDOW_API_COCOA))) return false;
     NSView* parent = (__bridge NSView*)win->cocoa; if (!parent || !v || !v->web) return false;
     NSRect f = v->web.frame; [v->web setFrame:NSMakeRect(0, 0, f.size.width, f.size.height)]; [parent addSubview:v->web]; return true;
 }
 void set_size(View* v, uint32_t w, uint32_t h) { if (v && v->web) [v->web setFrameSize:NSMakeSize(w, h)]; }
 void set_visible(View* v, bool on) { if (v && v->web) [v->web setHidden:!on]; }
+void deinit() {}
 
 }  // namespace paragui

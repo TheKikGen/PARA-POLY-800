@@ -25,6 +25,8 @@
 
 namespace p800 {
 
+inline constexpr double PI = 3.14159265358979323846;
+
 // ---------------------------------------------------------------- measured constants
 constexpr double DIV_A = 301.0;
 constexpr int KEY_LO = 36, KEY_HI = 84;
@@ -86,30 +88,25 @@ constexpr int DIP_N = 251;
 constexpr double DIP_K[DIP_N] = {0.0000, -0.4055, -0.4055, -0.4055, -0.4510, -0.5123, -0.5752, -0.6402, -0.7078, -0.7773, -0.8473, -0.9160, -0.9807, -1.0390, -1.0884, -1.1272, -1.1544, -1.1698, -1.1745, -1.1702, -1.1594, -1.1448, -1.1293, -1.1153, -1.1046, -1.0981, -1.0957, -1.0963, -1.0980, -1.0979, -1.0933, -1.0811, -1.0585, -1.0236, -0.9753, -0.9134, -0.8386, -0.7529, -0.6586, -0.5590, -0.4572, -0.3564, -0.2597, -0.1694, -0.0874, -0.0148, 0.0480, 0.1010, 0.1450, 0.1807, 0.2092, 0.2315, 0.2487, 0.2616, 0.2708, 0.2769, 0.2803, 0.2814, 0.2804, 0.2776, 0.2736, 0.2686, 0.2633, 0.2580, 0.2531, 0.2490, 0.2457, 0.2434, 0.2420, 0.2412, 0.2407, 0.2403, 0.2398, 0.2390, 0.2379, 0.2366, 0.2353, 0.2344, 0.2341, 0.2347, 0.2364, 0.2393, 0.2431, 0.2476, 0.2522, 0.2564, 0.2595, 0.2609, 0.2601, 0.2568, 0.2510, 0.2428, 0.2326, 0.2210, 0.2088, 0.1967, 0.1855, 0.1759, 0.1684, 0.1633, 0.1607, 0.1605, 0.1623, 0.1657, 0.1702, 0.1752, 0.1803, 0.1851, 0.1891, 0.1923, 0.1944, 0.1955, 0.1954, 0.1943, 0.1920, 0.1886, 0.1841, 0.1783, 0.1712, 0.1630, 0.1536, 0.1434, 0.1325, 0.1215, 0.1107, 0.1007, 0.0920, 0.0852, 0.0806, 0.0785, 0.0790, 0.0821, 0.0876, 0.0951, 0.1042, 0.1144, 0.1251, 0.1359, 0.1463, 0.1559, 0.1644, 0.1714, 0.1770, 0.1809, 0.1830, 0.1833, 0.1819, 0.1786, 0.1736, 0.1670, 0.1590, 0.1497, 0.1397, 0.1292, 0.1187, 0.1089, 0.1001, 0.0929, 0.0875, 0.0843, 0.0834, 0.0846, 0.0878, 0.0926, 0.0986, 0.1052, 0.1121, 0.1187, 0.1247, 0.1299, 0.1341, 0.1374, 0.1398, 0.1414, 0.1425, 0.1432, 0.1436, 0.1437, 0.1436, 0.1431, 0.1422, 0.1406, 0.1383, 0.1352, 0.1313, 0.1266, 0.1213, 0.1156, 0.1099, 0.1044, 0.0995, 0.0954, 0.0923, 0.0903, 0.0895, 0.0898, 0.0911, 0.0932, 0.0959, 0.0990, 0.1023, 0.1036, 0.1046, 0.1053, 0.1054, 0.1049, 0.1037, 0.1017, 0.0987, 0.0948, 0.0899, 0.0842, 0.0776, 0.0706, 0.0633, 0.0561, 0.0494, 0.0435, 0.0387, 0.0350, 0.0325, 0.0312, 0.0308, 0.0308, 0.0311, 0.0311, 0.0306, 0.0294, 0.0275, 0.0248, 0.0217, 0.0186, 0.0159, 0.0140, 0.0132, 0.0139, 0.0160, 0.0193, 0.0237, 0.0284, 0.0330, 0.0367, 0.0390, 0.0395, 0.0379, 0.0343, 0.0288, 0.0219, 0.0143, 0.0068, 0.0000};
 // low-frequency part refitted in the time domain on 50 low-note single-footage periods (28.11): common HP2/HP1 plus a
 // first-order HP per footage line before the sum (analysis/fixed_path_lf.json); LP part from the harmonic fit
-// VCF (measured 28.11, recordings/vcf, recordings/res; docs/LOG.md): global 4-pole ladder, linear (input level 8..31
-// gives the same response within +-0.5 dB). fc law (analysis/vcf_cutoff_law.json): log2 fe = q0 + q1 x + q2 x^2 + q3 x^3,
-// x = cutoff / 99, fc = fe / (1 + (fe / fm)^p)^(1/p) (10 cents rms). Feedback k = a w ln(1 + exp((res - r0) / w))
-// (analysis/vcf_k_law.json, max 2.96 at 15: no self-oscillation); DC gain 1 / (1 + k) like the unit (no bass compensation).
-// KBD: offset in cutoff steps, full = +1 step per semitone from C4, half = +1/2 step per semitone from C6.
-constexpr double VCF_L[6] = {6.846668, 7.717633, 0.672604, -0.715292, 9.918213, 9.416248};
-// passband gain vs cutoff (analysis/vcf_gain_law.json): -A / (1 + exp((cutoff - c0) / w)) dB re cutoff 99
-constexpr double VCF_G[3] = {0.1521, 58.40, 2.942};
-constexpr double VCF_K[3] = {0.237824, 2.344183, 0.071256};
-// resonance at the top end (recordings/vcf3 11..38 + recordings/res/grid, tools/p8_vcfresfit.py, analysis/vcf_resfit.json):
-// with resonance the unit's peak sits higher and is weaker above cutoff ~85. Only with k > 0 (res 0 / DCO unchanged):
-// fc x 2^(RD g L((c - C1) / W1)), k x (1 - KD g L((c - C2) / W2)), L logistic. Fit with res 3..15 (52 cases, band
-// shape): rms mean 0.197, worst 0.32 dB.
-constexpr double VCF_RS[8] = {0.515406, 0.114853, 98.2687, 8.85814, 0.0974129, 81.0544, 2.44743, 1.32935};   // RD K0 C1 W1 KD C2 W2 m
-// g = k^m / (k^m + K0^m); the passband keeps 1 / (1 + k) (output x (1 + k') / (1 + k), k' the reduced feedback)
-// fixed path top end re-fitted with the VCF at cutoff 99 inside (analysis/fixed_path_cfit_vcf.json, cost 0.0144 vs
-// 0.0171 for the old LP2 18.8 kHz x LP1 10 kHz): residual LP2
-constexpr double P_RLPF = 35616.6, P_RLPQ = 1.0324;
+// VCF (NJM2069 four OTA-C stages, fitted on recordings/vcf/cutoff, res/grid, vcf3 and vcf_drive).
+// Resonance reaches k = 2.984 at 15. The feedback gives a DC gain of 1 / (1 + k).
+// fc law: log2 fe = q0 + q1 x + q2 x^2 + q3 x^3, x = cutoff / 99,
+// fc = fe / (1 + (fe / fm)^p)^(1/p). KBD: offset in cutoff steps, full = +1/semitone from C4, half = +1/2 from C6.
+constexpr double VCF_L[6] = {6.8573565, 7.7269255, 0.4697015, -0.4015591, 10.0011533, 13.6151742};
+// passband gain vs cutoff: -A / (1 + exp((cutoff - c0) / w)) dB re cutoff 99
+constexpr double VCF_G[3] = {0.2408599, 50.2214971, 0.5004423};
+constexpr double VCF_K[3] = {0.2305686, 2.0589824, 0.0500008};
+// Shared cutoff calibration across the original sweeps and the follow-up drive recordings.
+constexpr double VCF_FC_SCALE = 1.012;
+// OTA differential input scale in engine units, fitted to the level 8/31 spectral change in vcf_drive.
+constexpr double VCF_OTA_DRIVE = 0.45;
+// fixed path top end re-fitted with NJM2069 VCF at cutoff 99 (~21.87 kHz) inside
+constexpr double P_RLPF = 60700.0, P_RLPQ = 0.3520;
 constexpr double P_HP2F = 10.7900, P_HP2Q = 0.4323, P_HP1F = 21.6533, P_LP2F = 18824.3, P_LP2Q = 0.6721, P_LP1F = 10015.9;
 // Hz [square, saw][16' 8' 4' 2'] (0 = none). Saw lines measured from long low notes C2-C3 (recordings/low/run1, 28.11):
 // phase fit 0.12 deg rms; square re-fit there 8.32 / 2.56 Hz (= the old values within noise)
-// small square law on the high-passed lines (even harmonics of single 16' footages, ~60 dB below the fundamental,
-// recordings/low/run1 + report takes, 28.11): square 0.025, saw 0.012; a square law on the summed signal instead
-// worsened the main harmonics (intermodulation), per line it leaves them unchanged
+// small square law on the high-passed lines pre-VCA (normalized to level 16 so two-tone IMD2 & 16' H2 stay constant
+// across DCO level 8..31 as on the unit; square 0.025, saw 0.012)
 constexpr double LINE_Q[2] = {0.025, 0.012};
 constexpr double FOOT_HP[2][4] = {{8.1938, 2.3809, 0.0, 0.0}, {7.64, 1.70, 0.0, 0.0}};
 
@@ -137,15 +134,22 @@ inline double d1d2_offset(int voice, int key) {   // fixed per voice / key while
 }
 inline double bessel_i0(double x) { double s = 1, t = 1; for (int k = 1; k < 50; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }
 
+inline double flush_denorm(double x) { return std::fabs(x) < 1e-30 ? 0.0 : x; }
+
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     void set(const double b[3], const double a[3], double fs, double f0) {   // analog b(s)/a(s), bilinear prewarped at f0
-        double w0 = 2 * M_PI * f0, k = w0 / std::tan(w0 / (2 * fs));
+        double w0 = 2 * PI * std::min(f0, 0.45 * fs), k = w0 / std::tan(w0 / (2 * fs));
         double B0 = b[0] * k * k + b[1] * k + b[2], B1 = 2 * b[2] - 2 * b[0] * k * k, B2 = b[0] * k * k - b[1] * k + b[2];
         double A0 = a[0] * k * k + a[1] * k + a[2], A1 = 2 * a[2] - 2 * a[0] * k * k, A2 = a[0] * k * k - a[1] * k + a[2];
         b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0; z1 = z2 = 0;
     }
-    double tick(double x) { double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+    double tick(double x) {
+        double y = b0 * x + z1;
+        z1 = flush_denorm(b1 * x - a1 * y + z2);
+        z2 = flush_denorm(b2 * x - a2 * y);
+        return y;
+    }
 };
 
 // band-limited step residual: Kaiser-windowed sinc (cutoff = internal Nyquist), Z zero crossings each side,
@@ -158,25 +162,29 @@ struct Blep {
         for (int i = 0; i < N; i++) {
             double t = (double)(i - Z * OVS) / OVS, x = t / Z;
             double w = std::fabs(x) <= 1 ? bessel_i0(beta * std::sqrt(std::max(0.0, 1 - x * x))) / i0b : 0;
-            h[i] = (i == Z * OVS ? 1.0 : std::sin(M_PI * t) / (M_PI * t)) * w;
+            h[i] = (i == Z * OVS ? 1.0 : std::sin(PI * t) / (PI * t)) * w;
         }
         r.assign(N, 0); double s = 0, tot = 0; for (double v : h) tot += v;
         for (int i = 0; i < N; i++) { s += h[i]; r[i] = (s - 0.5 * h[i]) / tot - (i >= Z * OVS ? 1.0 : 0.0); }
     }
     double at(double t) const {   // t in samples
-        double u = (t + Z) * OVS; if (u <= 0 || u >= N - 1) return 0; int i = (int)u; double f = u - i;
+        double u = (t + Z) * OVS; if (!(u > 0 && u < N - 1)) return 0; int i = (int)u; double f = u - i;
         return r[i] + f * (r[i + 1] - r[i]);
     }
     // residual of the band-limited step smoothed by a one-pole of tau (samples): slower multi-output edges
-    std::vector<double> rs; double tauS = -1;
+    std::vector<double> rs;
     void makeSlow(double tauSamples) {
-        tauS = tauSamples; rs.assign(N, 0); std::vector<double> step(N);
-        for (int i = 0; i < N; i++) step[i] = r[i] + (i >= Z * OVS ? 1.0 : 0.0);          // band-limited step
-        const double a = std::exp(-1.0 / (tauSamples * OVS)); double y = 0;
-        for (int i = 0; i < N; i++) { y = a * y + (1 - a) * step[i]; rs[i] = y - (i >= Z * OVS ? 1.0 : 0.0); }
+        rs.resize(N);
+        const double a = std::exp(-1.0 / (tauSamples * OVS));
+        double y = 0;
+        for (int i = 0; i < N; ++i) {
+            const double idealStep = i >= Z * OVS ? 1.0 : 0.0;
+            y = a * y + (1 - a) * (r[i] + idealStep);
+            rs[i] = y - idealStep;
+        }
     }
     double atSlow(double t) const {
-        double u = (t + Z) * OVS; if (u <= 0) return 0; if (u >= N - 1) return rs[N - 1]; int i = (int)u; double f = u - i;
+        double u = (t + Z) * OVS; if (!std::isfinite(u) || u <= 0) return 0; if (u >= N - 1) return rs[N - 1]; int i = (int)u; double f = u - i;
         return rs[i] + f * (rs[i + 1] - rs[i]);
     }
 };
@@ -250,9 +258,25 @@ struct DegCh {                                     // one envelope channel: DAC 
         const int r = t.releaseRate;
         if (!t.releaseCreep) begin(EnvStage{1, (255 - U) / r + 1, r, 255, 1, 0}, RELEASE); else begin(EnvStage{2, 256 - U, 0, 0, r, +1}, RELEASE);
     }
+    void edit(const int* before, const int* after, const DegTab& t) {
+        if (stage == ATTACK && before[0] != after[0]) on(t);
+        else if (stage == RELEASE && before[5] != after[5]) off(t);
+        else if (stage == DECAY && (before[1] != after[1] || before[2] != after[2]))
+            move_to(255 - deg_lvl(after[2]), after[1]);
+        else if (stage == SLOPE && (before[3] != after[3] || before[4] != after[4]))
+            move_to(255 - deg_lvl(after[4]), after[3]);
+        else if (stage == HOLD && before[4] != after[4]) U = 255 - deg_lvl(after[4]);
+    }
     void tick(const DegTab& t) {
         if (type == 1) { if (--cnt) U = (U + step) & 255; else { U = target; next(t); } }
         else if (type == 2) { if (--pc == 0) { pc = period; if (--cnt == 0) next(t); else U = (U + dir) & 255; } }
+    }
+private:
+    void move_to(int destination, int rate) {
+        const int distance = std::abs(destination - U), direction = destination < U ? -1 : 1;
+        const int r = deg_rate(rate);
+        if (rate < 25) begin(EnvStage{1, distance / r + 1, direction * r, destination, 1, 0}, stage);
+        else begin(EnvStage{2, distance + 1, 0, destination, r, direction}, stage);
     }
 };
 
@@ -289,15 +313,17 @@ constexpr double NOISE_A = 0.25678;
 // BBD line, delay 3.65 ms +- 2.25 ms swept by a triangle at 0.60 Hz (same in L and R); outputs L = dry + wet,
 // R = dry - 0.90 wet (opposite polarity -> stereo); wet = 0.79 x HP 50 Hz (1st) x LP 4.3 kHz (3rd order, BBD
 // filters). Not modelled yet: compander dynamics, BBD noise / clock leak.
-// v2 (recordings/chorus/*, tools/p8_chorus2.py): wet 0.803 (L) / 0.693 (R, -0.863) at full level; HP 56 Hz 2nd order
-// (32 Hz 0.35, 65 Hz 0.62), LP 4.0 kHz 1st + 4.3 kHz 3rd order (2 kHz -0.9 dB); compander: wet falls by
+// v2 (recordings/chorus/*, tools/p8_chorus2.py): wet 0.803 (L) / 0.693 (R, -0.863) at full level.
+// Wet high-pass fit to the original octaves.wav ON/OFF takes: 41 Hz, Q 0.56 (32 Hz 0.34, 65 Hz 0.62 on L).
+// LP 4.0 kHz 1st + 4.3 kHz 3rd order (2 kHz -0.9 dB); compander: wet falls by
 // CH_EXP dB per dB below CH_TH dBFS of the input envelope (-36 dBFS: -0.8 dB, -57: -3.6 dB; follower 5 / 60 ms)
-constexpr double CH_DLY = 3.65e-3, CH_DEPTH = 2.25e-3, CH_RATE = 0.60, CH_WET = 0.803, CH_R = -0.863, CH_HP = 56.0, CH_LP = 4300.0, CH_LP1 = 4000.0;
+constexpr double CH_DLY = 3.65e-3, CH_DEPTH = 2.25e-3, CH_RATE = 0.60, CH_WET = 0.803, CH_R = -0.863;
+constexpr double CH_HP = 41.0, CH_HP_Q = 0.56, CH_LP = 4300.0, CH_LP1 = 4000.0;
 constexpr double CH_TH = -26.0, CH_EXP = 0.11;
 
 inline double vcf_fc(double c) {                 // Hz, cutoff value (KBD offset included, may leave 0..99)
     double x = c / 99.0, l = VCF_L[0] + x * (VCF_L[1] + x * (VCF_L[2] + x * VCF_L[3])), fe = std::exp2(l), fm = std::exp(VCF_L[4]);
-    return fe / std::pow(1 + std::pow(fe / fm, VCF_L[5]), 1 / VCF_L[5]);
+    return VCF_FC_SCALE * fe / std::pow(1 + std::pow(fe / fm, VCF_L[5]), 1 / VCF_L[5]);
 }
 inline double vcf_k(double res) { double w = VCF_K[2]; return VCF_K[0] * w * std::log1p(std::exp((res - VCF_K[1]) / w)); }
 
@@ -315,7 +341,7 @@ struct Voice {
     double gTone = 0, gPed = 0;     // tone gate and pedestal gate
     DegCh eg[2]; double onT = -1, offT = -1; bool held = false, gate = false;   // DEG1/DEG2 channels, pending CPU key events, key held (CPU)
     int ckey = -1; uint64_t cver = 0; double f16[2] = {0, 0}, r[2][4] = {}, g[2][4] = {};
-    double pm[2] = {1, 1}, pan = 0, ug = 1, det = 0, gl = 0, gm = 1;   // + portamento offset (c) and its factor   // pitch factor (spread / drift / unison detune), unison pan, gain, detune (c)
+    double pm[2] = {1, 1}, lastMod[2] = {-1, -1}, pan = 0, ug = 1, det = 0, gl = 0, gm = 1;   // + portamento offset (c) and its factor   // pitch factor (spread / drift / unison detune), unison pan, gain, detune (c)
 };
 
 // Performance voice settings (not part of the Poly-800 program; extensions beyond the original unless default):
@@ -350,12 +376,21 @@ public:
     explicit Dco(double hostRate = 96000.0, uint32_t seed = 1) : rng(seed ? seed : 1) {
         for (int L = 0; L < 32; L++) lvTab[L] = level_gain(L);
         for (int i = 0; i < 8; i++) { voices[i].idx = i; voices[i].ph[0] = voices[i].ph[1] = urand(); }
+        stack.reserve(128);  // folded MIDI keys are unique and fit without growing on the audio thread
+        for (int e = 0; e < 3; ++e) degTab[e] = deg_tab(p.deg[e]);
         setSampleRate(hostRate);
-        for (int c = 0; c < 2; c++) lvCur[c] = lvTab[p.level[c]];
+        for (int c = 0; c < 2; c++) lvCur[c] = lvTab[std::clamp(p.level[c], 0, 31)];
     }
     void setSampleRate(double hostRate) {
+        if (!std::isfinite(hostRate) || hostRate < 8000.0) hostRate = 48000.0;
         fs = 2 * hostRate;
-        const double w = 2 * M_PI;
+        mgPitchAlpha = 1 - std::exp(-2 * PI * MG_LP / fs);
+        mgVcfAlpha = 1 - std::exp(-2 * PI * MG_VCF_LP / fs);
+        chAttack = 1 - std::exp(-1 / (0.005 * hostRate));
+        chRelease = 1 - std::exp(-1 / (0.060 * hostRate));
+        chMixAlpha = chAttack;
+        if constexpr (MULTI_TAU > 0) blep.makeSlow(MULTI_TAU * fs);
+        const double w = 2 * PI;
         double b0[3] = {1, 0, 0}, a0[3] = {1, w * P_HP2F / P_HP2Q, w * w * P_HP2F * P_HP2F};
         double b1[3] = {0, 1, 0}, a1[3] = {0, 1, w * P_HP1F};
         double b2[3] = {0, 0, w * w * P_RLPF * P_RLPF}, a2[3] = {1, w * P_RLPF / P_RLPQ, w * w * P_RLPF * P_RLPF};
@@ -369,21 +404,57 @@ public:
         const int T = 99, c = (T - 1) / 2; dec.assign(T, 0); const double beta = 10.0, i0b = bessel_i0(beta);
         for (int k = 0; k < T; k++) {
             double t = k - c, x = t / c, wv = bessel_i0(beta * std::sqrt(std::max(0.0, 1 - x * x))) / i0b;
-            dec[k] = (k == c ? 0.5 : std::sin(M_PI * t / 2) / (M_PI * t)) * wv;
+            dec[k] = (k == c ? 0.5 : std::sin(PI * t / 2) / (PI * t)) * wv;
         }
         double s = 0; for (double v : dec) s += v; for (double& v : dec) v /= s;
-        hist.assign(T, 0.0); histR.assign(T, 0.0); hpos = 0; acc.assign(ACC, 0.0); apos = 0;
+        hist.assign(T, 0.0); histR.assign(T, 0.0);
+        chBuf.resize((size_t)std::ceil((CH_DLY + CH_DEPTH) * hostRate) + 8);
+        const double wh = w * CH_HP;
+        const double bh[3] = {1, 0, 0}, ah[3] = {1, wh / CH_HP_Q, wh * wh};
+        const double bl[3] = {0, 0, w * w * CH_LP * CH_LP}, al[3] = {1, w * CH_LP, w * w * CH_LP * CH_LP};
+        const double b1l[3] = {0, 0, w * CH_LP}, a1l[3] = {0, 1, w * CH_LP};
+        const double b2l[3] = {0, 0, w * CH_LP1}, a2l[3] = {0, 1, w * CH_LP1};
+        chHp.set(bh, ah, hostRate, CH_HP);
+        chLp1.set(bl, al, hostRate, CH_LP);
+        chLp2.set(b1l, a1l, hostRate, CH_LP);
+        chLp3.set(b2l, a2l, hostRate, CH_LP1);
+        clear_signal_state();
     }
     void setPhase0(double ph) { for (auto& v : voices) v.ph[0] = v.ph[1] = ph - std::floor(ph); }
     // a program change restarts the voice rotation at voice 0 (measured: 16 WHOLE programs, reset model 0.001-0.07 dB vs
     // 0.34-0.85 dB without reset); key ownership is cleared too (assumed). setProg(.., false, false) only edits values.
     void setProg(const Prog& np, bool snap = false, bool programChange = true) {
-        if (np.dbl != p.dbl) allOff();
-        p = np; nv = vc.type ? 8 : (p.dbl ? 4 : 8); ver++; layout();
-        for (int e = 0; e < 3; e++) degTab[e] = deg_tab(p.deg[e]);
+        const bool voiceCountChanged = np.dbl != p.dbl;
+        if (voiceCountChanged) allOff();
+        bool recache = voiceCountChanged || np.interval != p.interval || np.detune != p.detune;
+        for (int c = 0; c < 2; ++c)
+            recache |= np.oct[c] != p.oct[c] || np.wave[c] != p.wave[c] ||
+                       !std::equal(np.feet[c], np.feet[c] + 4, p.feet[c]);
+        for (int e = 0; e < 3; ++e) {
+            if (programChange) {
+                degTab[e] = deg_tab(np.deg[e]);
+            } else if (!std::equal(np.deg[e], np.deg[e] + 6, p.deg[e])) {
+                const auto tab = deg_tab(np.deg[e]);
+                if (e == 2) {
+                    for (auto& chain : chains) chain.e3ch.edit(p.deg[e], np.deg[e], tab);
+                } else if (e == 0 || p.dbl) {
+                    for (auto& voice : voices) voice.eg[e].edit(p.deg[e], np.deg[e], tab);
+                }
+                degTab[e] = tab;
+            }
+        }
+        if (np.res != p.res || programChange) resonanceTarget = vcf_k(np.res);
+        p = np;
+        if (recache) ++ver;
+        if (voiceCountChanged || programChange) {
+            nv = vc.type ? 8 : (p.dbl ? 4 : 8);
+            layout();
+            silenceExtraVoices();
+            if (voiceCountChanged) for (auto& v : voices) v.eg[1] = DegCh{};
+        }
         if (programChange) { rr = 0; stack.clear(); for (auto& v : voices) { v.on = false; v.key = -1; v.gTone = v.gPed = 0; v.eg[0] = v.eg[1] = DegCh(); v.onT = v.offT = -1; v.held = v.gate = false; } }
         if (rr >= nv) rr = 0;
-        if (snap) { for (int c = 0; c < 2; c++) lvCur[c] = lvTab[p.level[c]]; for (int j = 0; j < 8; j++) { chains[j].cutCur = cutTarget(j); chains[j].kCur = vcf_k(p.res); } }
+        if (snap) { for (int c = 0; c < 2; c++) lvCur[c] = lvTab[std::clamp(p.level[c], 0, 31)]; for (int j = 0; j < 8; j++) { chains[j].cutCur = cutTarget(j); chains[j].kCur = resonanceTarget; } }
     }
     const Prog& prog() const { return p; }
     void setRotation(int v) { rr = ((v % nv) + nv) % nv; }   // tests: next free voice
@@ -394,16 +465,110 @@ public:
     void setMod(int cc) { joyDco = std::clamp(cc, 0, 127) >> 3; }
     void setTempo(double bpm) { if (bpm > 20 && bpm < 400) tempo = bpm; }
     void setClockBeats(double beats) {   // host clock position (beats since Start): synced MGs follow it
-        if (vc.mgsync) { double ph = beats / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)]; mg2.ph = ph - std::floor(ph); }
-        if (vc.mg1sync) { double ph = beats / MG_SYNC_BEATS[std::clamp(vc.mg1freq, 0, 15)]; mg1.ph = ph - std::floor(ph); }
+        if (vc.mgsync) {
+            double ph = beats / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)];
+            ph -= std::floor(ph);
+            if (vc.mg2wave == 4 && mg2.ph - ph > 0.5) mg2.sh = 2 * urand() - 1;
+            mg2.ph = ph;
+        }
+        if (vc.mg1sync) {
+            double ph = beats / MG_SYNC_BEATS[std::clamp(vc.mg1freq, 0, 15)];
+            ph -= std::floor(ph);
+            if (vc.mg1wave == 4 && mg1.ph - ph > 0.5) mg1.sh = 2 * urand() - 1;
+            mg1.ph = ph;
+        }
     }
-    void allOff() { for (auto& v : voices) v.on = false; }
+    void allOff() {
+        stack.clear();
+        for (auto& v : voices) if (v.on) {
+            v.on = false;
+            v.offT = std::max(DEG_LOFF, v.onT + DEG_TICK);
+        }
+        for (int j = 0; j < nChains; ++j) chainOff(j);
+    }
+    void reset() {
+        setProg(p, true);
+        for (auto& C : chains) {
+            C.e3ch = DegCh{};
+            C.e3 = C.e3v = 0;
+            C.e3onT = C.e3offT = -1;
+        }
+        clear_signal_state();
+    }
+    void clear_signal_state() {
+        for (int j = 0; j < (int)chains.size(); ++j) clear_chain_signal(j);
+        for (auto* filter : {&chHp, &chLp1, &chLp2, &chLp3}) filter->z1 = filter->z2 = 0;
+        std::fill(hist.begin(), hist.end(), 0.0);
+        std::fill(histR.begin(), histR.end(), 0.0);
+        std::fill(chBuf.begin(), chBuf.end(), 0.0);
+        hpos = apos = chPos = 0;
+        lastL = lastR = chEnv = 0;
+        chActive = false;
+        auto sanitizeMg = [](Mg& m) {
+            if (!std::isfinite(m.ph) || m.ph < 0 || m.ph >= 1) m.ph = 0;
+            if (!std::isfinite(m.lp)) m.lp = 0;
+            if (!std::isfinite(m.lpV)) m.lpV = 0;
+            if (!std::isfinite(m.wait)) m.wait = 0;
+            if (!std::isfinite(m.sh)) m.sh = 0;
+            if (!std::isfinite(m.g)) m.g = 1;
+            if (!std::isfinite(m.ft)) m.ft = 0;
+        };
+        sanitizeMg(mg1);
+        sanitizeMg(mg2);
+        for (auto& m : vmg1) sanitizeMg(m);
+        for (auto& m : vmg2) sanitizeMg(m);
+        if (!std::isfinite(chPh) || chPh < 0 || chPh >= 1) chPh = 0;
+        if (!std::isfinite(chMix)) chMix = 0;
+        if (!std::isfinite(bendCur)) bendCur = 0;
+        if (!std::isfinite(driftCom)) driftCom = 0;
+        for (double& d : driftV) if (!std::isfinite(d)) d = 0;
+        for (int c = 0; c < 2; ++c) if (!std::isfinite(lvCur[c])) lvCur[c] = lvTab[std::clamp(p.level[c], 0, 31)];
+        if (!std::isfinite(clk) || !std::isfinite(clkBase) || !std::isfinite(clkCents)) {
+            clkCents = 0;
+            clk = clkBase = 1.0;
+        }
+        for (auto& v : voices) {
+            for (int c = 0; c < 2; ++c) {
+                if (!std::isfinite(v.ph[c]) || v.ph[c] < 0 || v.ph[c] >= 1) v.ph[c] = 0;
+                if (!std::isfinite(v.pm[c])) v.pm[c] = 1.0;
+                v.lastMod[c] = -1.0;
+            }
+            if (!std::isfinite(v.gl) || !std::isfinite(v.gm)) { v.gl = 0; v.gm = 1; }
+            if (!std::isfinite(v.gTone)) v.gTone = 0;
+            if (!std::isfinite(v.gPed)) v.gPed = 0;
+        }
+    }
+    void set_filter_controls(int cutoff, int resonance, bool chorus) {
+        p.cutoff = cutoff;
+        if (p.res != resonance) {
+            p.res = resonance;
+            resonanceTarget = vcf_k(resonance);
+        }
+        p.chorus = chorus;
+    }
     static int latencyHostSamples() { return (Blep::Z + 49) / 2; }   // BLEP delay + decimator group delay
 
     void setVoiceCfg(const VoiceCfg& c) {
-        bool re = c.mode != vc.mode || c.type != vc.type || c.unin != vc.unin; vc = c;
-        nv = vc.type ? 8 : (p.dbl ? 4 : 8); layout();
-        if (re) { rr = 0; stack.clear(); for (auto& v : voices) if (v.on) { v.on = false; v.offT = std::max(DEG_LOFF, v.onT + 1e-6); }
+        const bool re = c.mode != vc.mode || c.type != vc.type || c.unin != vc.unin;
+        const bool split = !re && !c.type && c.mode == 2 && vc.uwid <= 0 && c.uwid > 0;
+        const bool relayout = re || c.udet != vc.udet || c.uwid != vc.uwid;
+        if (vc.porta && !c.porta)
+            for (auto& v : voices) { v.gl = 0; v.gm = 1; }
+        vc = c;
+        if (relayout) { nv = vc.type ? 8 : (p.dbl ? 4 : 8); layout(); silenceExtraVoices(); }
+        if (split) {
+            const auto& shared = chains[0];
+            auto& right = chains[1];
+            right.lastKey = shared.lastKey;
+            clear_chain_signal(1);
+            const bool hasVoice = uniN() > 1;
+            right.e3ch = hasVoice ? shared.e3ch : DegCh{};
+            right.e3 = hasVoice ? shared.e3 : 0;
+            right.e3v = hasVoice ? shared.e3v : 0;
+            right.e3onT = hasVoice ? shared.e3onT : -1;
+            right.e3offT = hasVoice ? shared.e3offT : -1;
+        }
+        if (re) { rr = 0; stack.clear(); for (auto& v : voices) if (v.on) { v.on = false; v.offT = std::max(DEG_LOFF, v.onT + DEG_TICK); }
                   for (int j = 0; j < 8; j++) chainOff(j); }
     }
     const VoiceCfg& voiceCfg() const { return vc; }
@@ -426,7 +591,7 @@ public:
         if (mgPerVoice()) vmgKey(pick->idx);
         { bool held = false; for (int i = 0; i < nv; i++) if (chainOf(i) == ci) held |= voices[i].on;      // DEG3 of this chain
           if (!held || p.egTrig) { chains[ci].e3onT = DEG_LON; chains[ci].e3offT = -1; } }
-        if (reuse) { pick->on = true; pick->age = ++clock; pick->onT = DEG_LON; pick->offT = -1; return; }
+        if (reuse) { pick->on = true; pick->age = ++clock; chains[ci].lastKey = key; pick->onT = DEG_LON; pick->offT = -1; return; }
         if (pick->key != key && p.dbl) { pick->ph[1] = pick->ph[0] + d1d2_offset(pick->idx, key); pick->ph[1] -= std::floor(pick->ph[1]); }
         glideTo(*pick, key);
         pick->key = key; pick->on = true; pick->age = ++clock; chains[ci].lastKey = key; pick->onT = DEG_LON; pick->offT = -1;
@@ -434,15 +599,48 @@ public:
     void noteOff(int key) {
         key = fold_key(key);
         if (vc.mode != 0) { stackOff(key); return; }
-        for (int i = 0; i < nv; i++) if (voices[i].key == key && voices[i].on) { Voice& v = voices[i]; v.on = false; v.offT = std::max(DEG_LOFF, v.onT + 1e-6); }
+        for (int i = 0; i < nv; i++) if (voices[i].key == key && voices[i].on) { Voice& v = voices[i]; v.on = false; v.offT = std::max(DEG_LOFF, v.onT + DEG_TICK); }
         for (int j = 0; j < nChains; j++) { bool held = false; for (int i = 0; i < nv; i++) if (chainOf(i) == j) held |= voices[i].on; if (!held) chainOff(j); }
+    }
+
+    void choke(int key) {
+        key = fold_key(key);
+        if (vc.mode != 0) stackOff(key);
+        for (auto& voice : voices) if (voice.key == key) {
+            voice.on = voice.held = voice.gate = false;
+            voice.onT = voice.offT = -1;
+            voice.key = -1;
+            voice.gTone = voice.gPed = 0;
+            voice.eg[0] = voice.eg[1] = DegCh{};
+        }
+        for (int j = 0; j < nChains; ++j) {
+            bool held = false;
+            for (int i = 0; i < nv; ++i) held |= chainOf(i) == j && voices[i].on;
+            if (held) continue;
+            auto& C = chains[j];
+            C.e3ch = DegCh{};
+            C.e3 = C.e3v = 0;
+            C.e3onT = C.e3offT = -1;
+        }
     }
 
     // host-rate mono output (dBFS scale of the measurements)
     void render(float* out, int n) { for (int i = 0; i < n; i++) out[i] = (float)tick(); }
     double tick() {
         internalSample(); push(outL, outR); internalSample(); push(outL, outR);
-        double y = decimate(hist), yr = stereo ? decimate(histR) : y; lastR = yr; if (p.chorus) chorusTick(y, yr); return lastL = y; }
+        double y = decimate(hist), yr = stereo ? decimate(histR) : y; lastR = yr;
+        chMix += chMixAlpha * (p.chorus - chMix);
+        if (chMix > 1e-6) { chActive = true; chorusTick(y, yr); }
+        else {
+            chMix = 0;
+            if (chActive) {
+                chActive = false;
+                std::fill(chBuf.begin(), chBuf.end(), 0.0);
+                chPos = 0; chEnv = 0;
+                for (auto* filter : {&chHp, &chLp1, &chLp2, &chLp3}) filter->z1 = filter->z2 = 0;
+            }
+        }
+        return lastL = y; }
     // stereo: L = dry + wet, R = dry - 0.9 wet (call after tick(); without chorus L = R = tick())
     double right() const { return lastR; }
 
@@ -477,22 +675,22 @@ private:
         switch (wave) {
             case 1: return ph < 0.5 ? 1.0 : -1.0;
             case 2: return 1 - 2 * ph;
-            case 3: return std::sin(2 * M_PI * ph);
+            case 3: return std::sin(2 * PI * ph);
             case 4: return m.sh;
             default: return ph < 0.25 ? 4 * ph : ph < 0.75 ? 2 - 4 * ph : 4 * ph - 4;
         }
     }
     DegTab degTab[3]; double degPh = 0;   // DEG tables, envelope tick phase (s)
     double lvTab[32]; double lvCur[2] = {1, 1};
-    double aCut = 0.001;
+    double aCut = 0.001, resonanceTarget = 0, mgPitchAlpha = 0, mgVcfAlpha = 0;
     VoiceCfg vc; int nChains = 1; bool stereo = false; std::vector<int> stack; double outL = 0, outR = 0;
-    double driftCom = 0, driftV[16] = {}; int driftCnt = 0;
+    double driftCom = 0, driftV[16] = {};
     Blep blep;
-    std::vector<double> dec, hist, histR, acc; int hpos = 0, apos = 0;
+    std::vector<double> dec, hist, histR; int hpos = 0, apos = 0;
     uint64_t rng;
 
     double urand() { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (rng >> 11) * (1.0 / 9007199254740992.0); }
-    double gauss() { double u1 = std::max(urand(), 1e-300), u2 = urand(); return std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * u2); }
+    double gauss() { double u1 = std::max(urand(), 1e-300), u2 = urand(); return std::sqrt(-2 * std::log(u1)) * std::cos(2 * PI * u2); }
 
     double chanFreq16(int key, int c) const {
         int k = key + (c == 1 ? p.interval : 0);
@@ -514,6 +712,7 @@ private:
                 v.g[c][f] = p.feet[c][f] ? 2 * std::pow(10.0, gdb / 20.0) : 0.0;   // unipolar swing
             }
         }
+        if (v.ckey != v.key) v.lastMod[0] = v.lastMod[1] = -1.0;
         v.ckey = v.key; v.cver = ver;
     }
     struct Edge { double s, te; int grp, f; };
@@ -522,17 +721,43 @@ private:
         Biquad footHp[8], sec[2], rlp;
         Dip dips[8]; unsigned dipPos = 0;
         double gQ[2] = {0, 0}, gStep[2] = {0, 0}, gStepMax[2] = {0, 0}, gStepT[2] = {0, 0}, gStepF[2] = {0, 0}; int gUp[2] = {0, 0}, gDown[2] = {0, 0}, gStepCh[2] = {0, 0}, gStepW[2] = {0, 0};
-        Edge ed[64]; int nEd = 0; double naive = 0, naiveF[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        double vs[4] = {0, 0, 0, 0}, cutCur = 99, kCur = 0; int lastKey = 60;
+        Edge ed[256]; int nEd = 0; double naive = 0, naiveF[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+        double vs[4] = {0, 0, 0, 0}, cutCur = 99, kCur = 0;
+        double filterCut = -1, filterK = -1, filterG = 0, filterFeedback = 0, filterGain = 1;
+        int lastKey = 60;
         DegCh e3ch; double e3 = 0, e3v = 0, e3onT = -1, e3offT = -1;
         double pan = 0, gl = 1, gr = 1;
     };
+    void silenceExtraVoices() {
+        for (int i = nv; i < 8; ++i) {
+            voices[i].on = voices[i].held = voices[i].gate = false;
+            voices[i].onT = voices[i].offT = -1;
+            voices[i].key = -1;
+            voices[i].gTone = voices[i].gPed = 0;
+            voices[i].eg[0] = voices[i].eg[1] = DegCh{};
+        }
+    }
     std::array<Chain, 8> chains;
+    void clear_chain_signal(int j) {
+        auto& C = chains[j];
+        for (auto& line : C.accF) std::fill(std::begin(line), std::end(line), 0.0);
+        std::fill(std::begin(C.naiveF), std::end(C.naiveF), 0.0);
+        C.naive = 0;
+        C.nEd = 0;
+        for (auto& filter : C.footHp) filter.z1 = filter.z2 = 0;
+        for (auto& filter : C.sec) filter.z1 = filter.z2 = 0;
+        C.rlp.z1 = C.rlp.z2 = 0;
+        std::fill(std::begin(C.vs), std::end(C.vs), 0.0);
+        for (auto& dip : C.dips) dip = Dip{};
+        const double cut = cutTarget(j);
+        C.cutCur = std::isfinite(cut) ? cut : p.cutoff;
+        C.filterCut = C.filterK = -1;
+        C.kCur = std::isfinite(resonanceTarget) ? resonanceTarget : 0.0;
+    }
     void addStep(Chain& C, double amp, double te, int f) {   // band-limited step at internal time te (samples, (-1, 0]) on footage line f
         for (int k = -Blep::Z + 1; k <= Blep::Z; k++) C.accF[f][(apos + Blep::Z + k) & (ACC - 1)] += amp * blep.at(k - te);
     }
     void addStepSlow(Chain& C, double amp, double te, int f) {
-        if (blep.tauS != MULTI_TAU * fs) blep.makeSlow(MULTI_TAU * fs);
         for (int k = -Blep::Z + 1; k <= Blep::Z; k++) C.accF[f][(apos + Blep::Z + k) & (ACC - 1)] += amp * blep.atSlow(k - te);
     }
     // ---- voice layout: chains, pans, unison detune / gain, mono / unison note stack
@@ -551,7 +776,7 @@ private:
         }
         for (int j = 0; j < 8; j++) { Chain& C = chains[j];
             C.pan = vc.type ? voices[j].pan : (nChains == 2 ? (j ? -w : w) : 0.0);
-            C.gl = std::sqrt(2.0) * std::cos((C.pan + 1) * M_PI / 4); C.gr = std::sqrt(2.0) * std::sin((C.pan + 1) * M_PI / 4); }
+            C.gl = std::sqrt(2.0) * std::cos((C.pan + 1) * PI / 4); C.gr = std::sqrt(2.0) * std::sin((C.pan + 1) * PI / 4); }
         stereo = false; for (int j = 0; j < nChains; j++) stereo |= chains[j].pan != 0;
         if (!vc.type && nChains == 2) for (int i = 0; i < 8; i++) voices[i].pan = 0;   // PARA split: the chain carries the pan
         ver++;
@@ -560,11 +785,11 @@ private:
         if (vc.porta <= 0 || v.key < 0 || v.key == key) { if (vc.porta <= 0) { v.gl = 0; v.gm = 1; } return; }
         v.gl += 100.0 * (v.key - key); v.gm = std::exp2(v.gl / 1200);
     }
-    void chainOff(int j) { Chain& C = chains[j]; C.e3offT = std::max(DEG_LOFF, C.e3onT + 1e-6); }
+    void chainOff(int j) { Chain& C = chains[j]; C.e3offT = std::max(DEG_LOFF, C.e3onT + DEG_TICK); }
     void stackOn(int key) {
         stack.erase(std::remove(stack.begin(), stack.end(), key), stack.end()); stack.push_back(key);
         const int n = uniN(); const bool legato = stack.size() > 1;
-        if (!legato) { mgKey(); for (int j = 0; j < nChains; j++) { chains[j].e3onT = DEG_LON; chains[j].e3offT = -1; } }
+        if (!legato) { mgKey(); for (int i = 0; i < n; i++) { int ci = chainOf(i); chains[ci].e3onT = DEG_LON; chains[ci].e3offT = -1; } }
         for (int i = 0; i < n; i++) { Voice& v = voices[i];
             if (v.key != key && p.dbl) { v.ph[1] = v.ph[0] + d1d2_offset(v.idx, key); v.ph[1] -= std::floor(v.ph[1]); }
             glideTo(v, key); v.key = key; v.on = true; v.age = ++clock; chains[chainOf(i)].lastKey = key;
@@ -574,7 +799,7 @@ private:
         const bool top = !stack.empty() && stack.back() == key;
         stack.erase(std::remove(stack.begin(), stack.end(), key), stack.end());
         const int n = uniN();
-        if (stack.empty()) { for (int i = 0; i < n; i++) { Voice& v = voices[i]; if (v.on) { v.on = false; v.offT = std::max(DEG_LOFF, v.onT + 1e-6); } }
+        if (stack.empty()) { for (int i = 0; i < n; i++) { Voice& v = voices[i]; if (v.on) { v.on = false; v.offT = std::max(DEG_LOFF, v.onT + DEG_TICK); } }
                              for (int j = 0; j < nChains; j++) chainOff(j); }
         else if (top) { int k = stack.back(); for (int i = 0; i < n; i++) { glideTo(voices[i], k); voices[i].key = k; chains[chainOf(i)].lastKey = k; } }   // legato back to the previous key
     }
@@ -602,7 +827,7 @@ private:
         double cents = bendCur + driftCentsPerMin * (nInt / fs) / 60.0;
         if (cents != clkCents) { clkCents = cents; clkBase = std::pow(2.0, cents / 1200.0); }
         {   // MG: triangle -> 1-pole LP -> linear frequency modulation of the master clock
-            const double a1 = 1 - std::exp(-2 * M_PI * MG_LP / fs), a2 = 1 - std::exp(-2 * M_PI * MG_VCF_LP / fs);
+            const double a1 = mgPitchAlpha, a2 = mgVcfAlpha;
             double w2 = mgStep(mg2, p.mgFreq, vc.mgsync, vc.mg2wave);
             mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2 - mg2.lpV); gateStep(mg2, false);
             double cents = mg2.g * MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
@@ -628,7 +853,7 @@ private:
         }
         if (a4 != a4Cached) { a4Cached = a4; ver++; }
         const int nch = p.dbl ? 2 : 1;
-        for (int c = 0; c < nch; c++) lvCur[c] += aLvl * (lvTab[p.level[c]] - lvCur[c]);
+        for (int c = 0; c < nch; c++) lvCur[c] += aLvl * (lvTab[std::clamp(p.level[c], 0, 31)] - lvCur[c]);
         const double ped = EPS_LOW / (1 - EPS_LOW);
         for (int j = 0; j < nChains; j++) { Chain& C = chains[j];
             C.gQ[0] = C.gQ[1] = 0; C.gStep[0] = C.gStep[1] = C.gStepMax[0] = C.gStepMax[1] = 0; C.gStepT[0] = C.gStepT[1] = 0; C.gUp[0] = C.gUp[1] = C.gDown[0] = C.gDown[1] = 0; C.naive = 0; }
@@ -640,52 +865,71 @@ private:
             Chain& C = chains[chainOf(i)];
             const bool pvm = mgPerVoice(); const double vk = pvm ? clk * vClk[i] : clk, vam = pvm ? vAmp[i] : ampMod;
             double pedBefore = v.gPed;
-            if (v.gate) { v.gTone = 1.0; v.gPed = 1.0; } else { v.gTone *= aOff; v.gPed *= aOff; }
+            if (v.gate) { v.gTone = 1.0; v.gPed = 1.0; } else { v.gTone = flush_denorm(v.gTone * aOff); v.gPed = flush_denorm(v.gPed * aOff); }
             bool audible = v.gTone > 1e-9 || v.gPed > 1e-9;
             for (int c = 0; c < nch; c++) {
-                double dph = v.f16[c] * vk * v.pm[c] * v.gm * (pvm ? vPm[i][c] : mg1Pm[c]) / fs, ph0 = v.ph[c];
+                double mod = v.f16[c] * vk * v.pm[c] * v.gm * (pvm ? vPm[i][c] : mg1Pm[c]);
+                double dph = mod / fs, ph0 = v.ph[c];
+                if (!std::isfinite(dph) || !std::isfinite(ph0) || dph < 0) { v.ph[c] = 0; v.lastMod[c] = -1; continue; }
+                double mod0 = v.lastMod[c] >= 0 ? v.lastMod[c] : mod;
+                v.lastMod[c] = mod;
                 v.ph[c] = ph0 + dph - std::floor(ph0 + dph);
+                if (!std::isfinite(v.ph[c])) v.ph[c] = 0;
                 if (!audible) continue;
-                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * vam * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea), sumG = 0;
+                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * vam * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea);
+                double pedDelta = v.gPed - pedBefore;
                 for (int f = 0; f < 4; f++) {
                     double gf = v.g[c][f]; if (gf == 0) continue;
-                    sumG += gf;
-                    double r = v.r[c][f], a = ph0 * r + (f == 0 ? LEAD16 * v.f16[c] * vk : 0.0), b = a + dph * r;
-                    double hi = 0.5 + DUTY[p.wave[c]][f] * v.f16[c] * r * vk;      // high part of the footage cycle
-                    // edges in (a, b]: rising at integers, falling at k + hi
-                    for (int pass = 0; pass < 2; pass++) {
-                      double off = pass == 0 ? 0.0 : hi;
-                      for (double e = std::floor(a - off) + 1; e + off <= b; e += 1) {
-                        double te = (e + off - a) / (b - a) - 1.0;
-                        double s = (pass == 0 ? 1.0 : -1.0) * gf * lv * v.gTone;
-                        int grp = p.dbl ? c : (v.idx < 4 ? 0 : 1);
-                        if (C.nEd < 64) C.ed[C.nEd++] = {s, te, grp, f + 4 * p.wave[c]};
-                        C.gStep[grp] += s; C.gQ[grp] += s * DIP_W[p.wave[c]][f]; if (std::fabs(s) > C.gStepMax[grp]) { C.gStepMax[grp] = std::fabs(s); C.gStepT[grp] = te; C.gStepCh[grp] = v.idx % 4; C.gStepF[grp] = v.f16[c]; C.gStepW[grp] = p.wave[c]; }
-                        if (s > 0) C.gUp[grp]++; else C.gDown[grp]++;
+                    double r = v.r[c][f];
+                    double a = ph0 * r + (f == 0 ? LEAD16 * mod0 : 0.0), b = (ph0 + dph) * r + (f == 0 ? LEAD16 * mod : 0.0);
+                    double hi0 = 0.5 + DUTY[p.wave[c]][f] * mod0 * r;
+                    double hi1 = 0.5 + DUTY[p.wave[c]][f] * mod * r;     // high part of the footage cycle
+                    // edges in (fa, fb]: rising at integers, falling at k + hi
+                    if (std::isfinite(a) && std::isfinite(b)) {
+                      for (int pass = 0; pass < 2; pass++) {
+                        double fa = pass == 0 ? a : a - hi0;
+                        double fb = pass == 0 ? b : b - hi1;
+                        if (!(fb > fa && (fb - fa) < 32.0)) continue;
+                        for (double e = std::floor(fa) + 1; e <= fb; e += 1) {
+                          double te = (e - fa) / (fb - fa) - 1.0;
+                          double s = (pass == 0 ? 1.0 : -1.0) * gf * lv * v.gTone;
+                          int grp = p.dbl ? c : (v.idx < 4 ? 0 : 1);
+                          if (C.nEd < 256) C.ed[C.nEd++] = {s, te, grp, f + 4 * p.wave[c]};
+                          C.gStep[grp] += s; C.gQ[grp] += s * DIP_W[p.wave[c]][f]; if (std::fabs(s) > C.gStepMax[grp]) { C.gStepMax[grp] = std::fabs(s); C.gStepT[grp] = te; C.gStepCh[grp] = v.idx % 4; C.gStepF[grp] = v.f16[c]; C.gStepW[grp] = p.wave[c]; }
+                          if (s > 0) C.gUp[grp]++; else C.gDown[grp]++;
+                        }
                       }
                     }
                     double fr = b - std::floor(b);
-                    C.naiveF[f + 4 * p.wave[c]] += lv * gf * (v.gTone * (fr < hi ? 1.0 : 0.0) + ped * v.gPed);
-                    if (v.gPed - pedBefore > 0.5) addStep(C, lv * gf * ped * (v.gPed - pedBefore), 0.0, f + 4 * p.wave[c]);   // pedestal switch-on edge
+                    if (!std::isfinite(fr)) fr = 0;
+                    C.naiveF[f + 4 * p.wave[c]] += lv * gf * (v.gTone * (fr < hi1 ? 1.0 : 0.0) + ped * v.gPed);
+                    if (pedDelta > 1e-4) addStep(C, lv * gf * ped * pedDelta, 0.0, f + 4 * p.wave[c]);   // pedestal switch-on edge
                 }
                 if (noise) C.naive += lv * noiseRms * gauss() * v.gTone;
             }
         }
-        double sL = 0, sR = 0; const double nsc = vc.type ? 1.0 : 1 / std::sqrt((double)nChains);
+        double sL = 0, sR = 0;
+        const double nsc = vc.type ? (vc.mode == 2 ? 1.0 / std::sqrt((double)uniN()) : 1.0)
+                                   : 1.0 / std::sqrt((double)nChains);
         for (int j = 0; j < nChains; j++) { Chain& C = chains[j];
-            for (int i = 0; i < C.nEd; i++) {                     // edges: slower when >= 2 outputs of the group switch together
-                int cnt = 0; for (int k = 0; k < C.nEd; k++) if (C.ed[k].grp == C.ed[i].grp) cnt++;
-                if (cnt >= 2 && MULTI_TAU > 0) addStepSlow(C, C.ed[i].s, C.ed[i].te, C.ed[i].f); else addStep(C, C.ed[i].s, C.ed[i].te, C.ed[i].f);
+            int groupEdges[2]{};
+            if constexpr (MULTI_TAU > 0)
+                for (int i = 0; i < C.nEd; ++i) ++groupEdges[C.ed[i].grp];
+            for (int i = 0; i < C.nEd; ++i) {
+                const auto& edge = C.ed[i];
+                if (groupEdges[edge.grp] >= 2) addStepSlow(C, edge.s, edge.te, edge.f);
+                else addStep(C, edge.s, edge.te, edge.f);
             }
             C.nEd = 0;
             double x = C.naive;                                    // noise (not on a footage line)
+            const double lvScale = lvTab[16] / std::max(p.dbl ? std::max(lvCur[0], lvCur[1]) : lvCur[0], lvTab[4]);
             for (int l = 0; l < 8; l++) {                          // footage lines (per wave): naive part delayed by Z + residuals, own HP
                 C.accF[l][(apos + Blep::Z) & (ACC - 1)] += C.naiveF[l]; C.naiveF[l] = 0;
                 double xf = C.accF[l][apos]; C.accF[l][apos] = 0;
-                if (FOOT_HP[l / 4][l % 4] > 0) { double yf = C.footHp[l].tick(xf); x += yf + LINE_Q[l / 4] * yf * yf; } else x += xf;
+                if (FOOT_HP[l / 4][l % 4] > 0) { double yf = C.footHp[l].tick(xf); x += yf + (LINE_Q[l / 4] * lvScale) * yf * yf; } else x += xf;
             }
             x += CUBIC * x * x * x;
-            if (p.noiseLv > 0) x += nsc * NOISE_A * (p.noiseLv / 15.0) * C.e3 * gauss();
+            if (p.noiseLv > 0 && C.e3 > 0) x += nsc * NOISE_A * (p.noiseLv / 15.0) * C.e3 * gauss();
             for (auto& q : C.sec) x = q.tick(x);
             x += dipSum(C);                                        // dips (fitted at cutoff 99) go through the VCF too
             x = C.rlp.tick(vcf(C, j, x));
@@ -705,21 +949,35 @@ private:
         const int nch = p.dbl ? 2 : 1;
         for (int i = 0; i < nv; i++) {
             Voice& v = voices[i];
-            if (v.onT >= 0 && (v.onT -= dt) < 0) { v.onT = -1; v.held = true; for (int c = 0; c < nch; c++) v.eg[c].on(degTab[p.dbl ? c : 0]); }
-            if (v.offT >= 0 && v.onT < 0 && (v.offT -= dt) < 0) { v.offT = -1; v.held = false; for (int c = 0; c < nch; c++) v.eg[c].off(degTab[p.dbl ? c : 0]); }
+            const bool firedOn = v.onT >= 0 && (v.onT -= dt) < 0;
+            if (firedOn) { v.onT = -1; v.held = true; for (int c = 0; c < nch; c++) v.eg[c].on(degTab[p.dbl ? c : 0]); }
+            if (v.offT >= 0) {
+                v.offT -= dt;
+                if (v.offT < 0) {
+                    if (v.onT < 0 && !firedOn) { v.offT = -1; v.held = false; for (int c = 0; c < nch; c++) v.eg[c].off(degTab[p.dbl ? c : 0]); }
+                    else v.offT = 0;
+                }
+            }
             bool live = v.held;
             for (int c = 0; c < nch; c++) {
                 DegCh& g = v.eg[c]; if (fires(degSlot(p.dbl ? i + 4 * c : i))) g.tick(degTab[p.dbl ? c : 0]);
-                g.lp += aDeg * ((255 - g.U) - g.lp); live |= g.U != 255 || g.lp > 0.05;
+                g.lp = flush_denorm(g.lp + aDeg * ((255 - g.U) - g.lp)); live |= g.U != 255 || g.lp > 0.05;
             }
             v.gate = live || v.onT >= 0;
         }
         const bool f9 = fires(9);
         for (int j = 0; j < nChains; j++) { Chain& C = chains[j];
-            if (C.e3onT >= 0 && (C.e3onT -= dt) < 0) { C.e3onT = -1; C.e3ch.on(degTab[2]); }
-            if (C.e3offT >= 0 && C.e3onT < 0 && (C.e3offT -= dt) < 0) { C.e3offT = -1; C.e3ch.off(degTab[2]); }
+            const bool firedE3On = C.e3onT >= 0 && (C.e3onT -= dt) < 0;
+            if (firedE3On) { C.e3onT = -1; C.e3ch.on(degTab[2]); }
+            if (C.e3offT >= 0) {
+                C.e3offT -= dt;
+                if (C.e3offT < 0) {
+                    if (C.e3onT < 0 && !firedE3On) { C.e3offT = -1; C.e3ch.off(degTab[2]); }
+                    else C.e3offT = 0;
+                }
+            }
             if (f9) C.e3ch.tick(degTab[2]);
-            C.e3ch.lp += aDeg * ((255 - C.e3ch.U) - C.e3ch.lp); C.e3 = C.e3ch.lp / 254.0;   // noise VCA (smoothed DAC, as DEG1/DEG2)
+            C.e3ch.lp = flush_denorm(C.e3ch.lp + aDeg * ((255 - C.e3ch.U) - C.e3ch.lp)); C.e3 = C.e3ch.lp / 254.0;   // noise VCA (smoothed DAC, as DEG1/DEG2)
             C.e3v = (255 - C.e3ch.U) / 254.0;   // VCF CV: no DAC smoothing (recordings/final 11..48: median lag 0 vs 4 ms late with it;
         }                                       // the cutoff path has its own 4 ms smoothing, aCut)
     }
@@ -735,17 +993,63 @@ private:
         const double g2 = mgPerVoice() ? vmg2[j].g : mg2.g, g1 = mgPerVoice() ? vmg1[j].g : mg1.g;
         return p.mgVcf * g2 * mg2.lpV + vc.mg1vcf * g1 * mg1.lpV;
     }
-    double vcf(Chain& C, int j, double x) {                       // TPT 4-pole ladder, linear (PARA: global; POLY: per voice)
+    double vcf(Chain& C, int j, double x) {
         double& cutCur = C.cutCur; double& kCur = C.kCur; double* vs = C.vs;
-        cutCur += aCut * (cutTarget(j) - cutCur); kCur += aCut * (vcf_k(p.res) - kCur);
-        const double km = std::pow(std::max(kCur, 0.0), VCF_RS[7]), gk = km / (km + std::pow(VCF_RS[1], VCF_RS[7]));
-        const double kE = kCur * (1 - VCF_RS[4] * gk / (1 + std::exp(-(cutCur - VCF_RS[5]) / VCF_RS[6])));
-        double fc = std::min(vcf_fc(cutCur) * std::exp2(VCF_RS[0] * gk / (1 + std::exp(-(cutCur - VCF_RS[2]) / VCF_RS[3]))), 0.45 * fs),
-               g = std::tan(M_PI * fc / fs), G = g / (1 + g);
-        double S = 0, Gp = 1; for (int i = 3; i >= 0; i--) { S += Gp * (1 - G) * vs[i]; Gp *= G; }   // Gp = G^4 after the loop
-        double y4 = (Gp * x + S) / (1 + kE * Gp), u = x - kE * y4;
-        for (int i = 0; i < 4; i++) { double v = (u - vs[i]) * G, y = v + vs[i]; vs[i] = y + v; u = y; }
-        return u * (1 + kE) / (1 + kCur) * std::pow(10.0, -VCF_G[0] / (1 + std::exp((cutCur - VCF_G[1]) / VCF_G[2])) / 20);
+        cutCur += aCut * (cutTarget(j) - cutCur); kCur += aCut * (resonanceTarget - kCur);
+        if (!std::isfinite(x) || !std::isfinite(cutCur) || !std::isfinite(kCur)) {
+            std::fill(vs, vs + 4, 0.0);
+            cutCur = p.cutoff;
+            kCur = resonanceTarget;
+            return 0;
+        }
+        if (C.filterCut != cutCur || C.filterK != kCur) {
+            const double k = std::max(kCur, 0.0);
+            // Same-session 96 kHz sweep: a small shift and feedback reduction near cutoff 72
+            // at high resonance. The squared window joins the rest of the curve smoothly.
+            const double offset = (cutCur - 72.0) / 8.0;
+            const double window = std::max(0.0, 1.0 - offset * offset);
+            const double amount = window * k / 2.984;
+            const double correction = amount * amount;
+            C.filterFeedback = k * (1.0 - 0.00566 * correction);
+            const double fc = std::min(vcf_fc(cutCur) * (1.0 - 0.00485 * correction), 0.45 * fs);
+            const double g = std::tan(PI * fc / fs);
+            C.filterG = g / (1 + g);
+            C.filterGain = std::pow(10.0, -VCF_G[0] / (1 + std::exp((cutCur - VCF_G[1]) / VCF_G[2])) / 20);
+            C.filterCut = cutCur;
+            C.filterK = kCur;
+        }
+        const double G = C.filterG, feedback = C.filterFeedback;
+        double coefficients[4] = {G, G, G, G};
+        double output = 0;
+        // Predict the differential voltage across each OTA before updating any capacitor.
+        // Fit a bounded OTA current law I ∝ d / sqrt(1 + (drive * d)^2).
+        // Solve the zero-delay feedback again with those conductances, then commit the states.
+        for (int pass = 0; pass < 2; ++pass) {
+            double stateSum = 0, cascadeGain = 1;
+            for (int i = 3; i >= 0; --i) {
+                stateSum += cascadeGain * (1 - coefficients[i]) * vs[i];
+                cascadeGain *= coefficients[i];
+            }
+            const double last = (cascadeGain * x + stateSum) / (1 + feedback * cascadeGain);
+            output = x - feedback * last;
+            for (int i = 0; i < 4; ++i) {
+                const double change = (output - vs[i]) * coefficients[i];
+                const double voltage = vs[i] + change;
+                if (pass == 0) {
+                    const double differential = (output - voltage) * VCF_OTA_DRIVE;
+                    const double compression = std::sqrt(1 + differential * differential);
+                    coefficients[i] = G / (G + (1 - G) * compression);
+                } else {
+                    vs[i] = flush_denorm(voltage + change);
+                }
+                output = voltage;
+            }
+        }
+        if (!std::isfinite(output)) {
+            std::fill(vs, vs + 4, 0.0);
+            return 0;
+        }
+        return output * C.filterGain;
     }
     double dipSum(Chain& C) {
         double x = 0; double* gQ = C.gQ; double* gStep = C.gStep; double* gStepT = C.gStepT; double* gStepF = C.gStepF; int* gUp = C.gUp; int* gDown = C.gDown; int* gStepCh = C.gStepCh; int* gStepW = C.gStepW; Dip* dips = C.dips; unsigned& dipPos = C.dipPos;
@@ -753,42 +1057,56 @@ private:
         for (int g = 0; g < 2; g++) {
             double a = gQ[g];
             double lo = DIP_TH[g][gStepCh[g]] - DIP_TH_W;
-            if (gStep[g] > 0 && a > lo && gDown[g] == 0 && gUp[g] >= (gStepW[g] ? 1 : 3)) {   // all switching outputs rising; square: >= 3 of them (2-footage sums never dip; mixed rise/fall edges never dip)                         // rising steps only (falling: none, measured via the even harmonics)
+            if (gStep[g] > 0 && a > lo && gDown[g] == 0 && gUp[g] >= (gStepW[g] ? 1 : 3) &&
+                std::isfinite(gStepT[g]) && std::isfinite(gStepF[g])) {   // all switching outputs rising; square: >= 3 of them (2-footage sums never dip; mixed rise/fall edges never dip)
                 double u = std::min(1.0, (a - lo) / (2 * DIP_TH_W)), w = u * u * (3 - 2 * u);
                 double amp = DIP_AMP * std::pow(std::max(gStepF[g], 1.0) / DIP_AMP_F0, DIP_AMP_EXP);
                 Dip& d = dips[dipPos++ & 7]; d.amp = (gStep[g] > 0 ? 1.0 : -1.0) * amp * w; d.grp = g; d.ts = std::pow(std::min(std::max(gStepF[g], 1.0), 518.0) / DIP_TAIL_F0, DIP_TAIL_EXP);   // law measured up to 518 Hz
-                d.t = -(Blep::Z + gStepT[g]) / fs + 32e-6;   // + group delay of the VCF at cutoff 99 (dips were fitted without it)          // seconds since the edge (negative until it reaches the output)
+                d.t = std::min(0.0, -(Blep::Z + gStepT[g]) / fs + 32e-6);   // + group delay of the VCF at cutoff 99 (dips were fitted without it)
             }
         }
         for (int q = 0; q < 8; q++) { Dip& d = dips[q];
             if (d.amp == 0) continue;
-            d.t += 1 / fs; if (d.t < 0) continue;
-            double u = d.t / DIP_DT; int i = (int)u;
-            if (i >= DIP_N - 1) { d.amp = 0; continue; }
-            x += d.amp * (i >= DIP_TZ ? d.ts : 1.0) * (DIP_K[i] + (u - i) * (DIP_K[i + 1] - DIP_K[i]));
+            d.t += 1 / fs;
+            if (!std::isfinite(d.t)) { d.amp = 0; continue; }
+            if (d.t < 0) continue;
+            double u = d.t / DIP_DT;
+            if (!(u >= 0 && u < DIP_N - 1)) { d.amp = 0; continue; }
+            int i = (int)u;
+            double ts = (i >= DIP_TZ) ? d.ts : (i == DIP_TZ - 1 ? 1.0 + (u - i) * (d.ts - 1.0) : 1.0);
+            x += d.amp * ts * (DIP_K[i] + (u - i) * (DIP_K[i + 1] - DIP_K[i]));
         }
         return x;
     }
-    double lastL = 0, lastR = 0, chPh = 0, chEnv = 0; std::vector<double> chBuf = std::vector<double>(4096, 0.0); int chPos = 0;
-    Biquad chHp, chLp1, chLp2, chLp3; bool chInit = false;
-    void chorusTick(double& y, double yR) {                        // host rate (fs / 2); input: mono sum of L / R when stereo
-        const double hs = fs / 2, w = 2 * M_PI;
-        if (!chInit) { double bh[3] = {0, 1, 0}, ah[3] = {0, 1, w * CH_HP}; chHp.set(bh, ah, hs, CH_HP);
-            double b1[3] = {0, 0, w * w * CH_LP * CH_LP}, a1[3] = {1, w * CH_LP, w * w * CH_LP * CH_LP}; chLp1.set(b1, a1, hs, CH_LP);
-            double b2[3] = {0, 0, w * CH_LP}, a2[3] = {0, 1, w * CH_LP}; chLp2.set(b2, a2, hs, CH_LP);
-            double b3[3] = {0, 0, w * CH_LP1}, a3[3] = {0, 1, w * CH_LP1}; chLp3.set(b3, a3, hs, CH_LP1); chInit = true; }
+    double lastL = 0, lastR = 0, chPh = 0, chEnv = 0, chMix = 0;
+    bool chActive = false;
+    double chAttack = 0, chRelease = 0, chMixAlpha = 0;
+    std::vector<double> chBuf;
+    int chPos = 0;
+    Biquad chHp, chLp1, chLp2, chLp3;
+    void chorusTick(double& y, double yR) {
+        const double hs = fs / 2;
+        const int n = (int)chBuf.size();
+        if (n < 6) return;
         const double ym = stereo ? 0.5 * (y + yR) : y;
         chBuf[chPos] = chLp3.tick(chLp2.tick(chLp1.tick(chHp.tick(ym))));
+        if (!std::isfinite(chPh)) chPh = 0;
         chPh += CH_RATE / hs; chPh -= std::floor(chPh);
+        if (!std::isfinite(chPh) || chPh < 0 || chPh >= 1) chPh = 0;
         double tri = chPh < 0.25 ? 4 * chPh : chPh < 0.75 ? 2 - 4 * chPh : 4 * chPh - 4;
-        double d = (CH_DLY + CH_DEPTH * tri) * hs, rp = chPos - d; while (rp < 0) rp += chBuf.size();
-        int i0 = (int)rp; double fr = rp - i0; int n = (int)chBuf.size();
+        double d = (CH_DLY + CH_DEPTH * tri) * hs;
+        if (!std::isfinite(d)) d = 0;
+        d = std::clamp(d, 2.0, (double)std::max(2, n - 3));
+        double rp = chPos - d;
+        if (rp < 0) rp += n;
+        if (rp < 0 || rp >= n) rp = 0;
+        int i0 = (int)rp; double fr = rp - i0;
         double ym1 = chBuf[(i0 - 1 + n) % n], y0 = chBuf[i0 % n], y1 = chBuf[(i0 + 1) % n], y2 = chBuf[(i0 + 2) % n];   // cubic interpolation
         double wet = y0 + 0.5 * fr * (y1 - ym1 + fr * (2 * ym1 - 5 * y0 + 4 * y1 - y2 + fr * (3 * (y0 - y1) + y2 - ym1)));
         chPos = (chPos + 1) % n;
-        { double a = std::fabs(ym), k = a > chEnv ? 1 - std::exp(-1 / (0.005 * hs)) : 1 - std::exp(-1 / (0.060 * hs)); chEnv += k * (a - chEnv); }
+        { double a = std::fabs(ym), k = a > chEnv ? chAttack : chRelease; chEnv = flush_denorm(chEnv + k * (a - chEnv)); }
         double lev = 20 * std::log10(chEnv + 1e-9), g = lev < CH_TH ? std::pow(10.0, -CH_EXP * (CH_TH - lev) / 20) : 1.0;
-        wet *= CH_WET * g;
+        wet *= CH_WET * g * chMix;
         lastR = yR + CH_R * wet; y = y + wet;
     }
     void push(double x, double xr) { hist[hpos] = x; histR[hpos] = xr; hpos = (hpos + 1) % (int)hist.size(); }

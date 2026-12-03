@@ -5,13 +5,21 @@
 #   powershell -ExecutionPolicy Bypass -File plugin\make_zip_win.ps1
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$V = "0.0.2"
+$V = "0.0.3"
 $build = Join-Path $here "build"
 $out = Join-Path $build "out"
 
 function Find-One($pattern) {
-    $hit = Get-ChildItem -Path $out -Recurse -Filter $pattern -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $hit) { $hit = Get-ChildItem -Path $build -Recurse -Filter $pattern -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\_deps\\|\\CMakeFiles\\" } | Select-Object -First 1 }
+    $search = {
+        param($root)
+        $all = Get-ChildItem -Path $root -Recurse -Filter $pattern -ErrorAction SilentlyContinue |
+               Where-Object { $_.FullName -notmatch "\\_deps\\|\\CMakeFiles\\|\\zip\\" }
+        $rel = $all | Where-Object { $_.FullName -match "\\Release\\" } | Select-Object -First 1
+        if ($rel) { return $rel }
+        return ($all | Where-Object { $_.FullName -notmatch "\\Debug\\" } | Select-Object -First 1)
+    }
+    $hit = & $search $out
+    if (-not $hit) { $hit = & $search $build }
     if (-not $hit) { throw "not found: $pattern (build the Release configuration first)" }
     return $hit
 }
@@ -44,7 +52,11 @@ PARA/POLY-800 $V (alpha) for Windows (x64) - Poly-800 model built from measureme
 DSP by mtzvfilm - ig: mtzv_film
 
 Install
-  VST3: copy the folders PARA-POLY-800.vst3 and PARA-POLY-800EX.vst3 to  C:\Program Files\Common Files\VST3  CLAP: copy PARA-POLY-800.clap and PARA-POLY-800EX.clap to              C:\Program Files\Common Files\CLAP  then rescan plugins in your DAW.
+  VST3: copy the folders PARA-POLY-800.vst3 and PARA-POLY-800EX.vst3 to
+        C:\Program Files\Common Files\VST3
+  CLAP: copy PARA-POLY-800.clap and PARA-POLY-800EX.clap to
+        C:\Program Files\Common Files\CLAP
+  Then rescan plugins in your DAW.
 
 The panel uses the Microsoft Edge WebView2 Runtime (built into Windows 10 / 11).
 If the panel stays empty, install it: https://developer.microsoft.com/microsoft-edge/webview2/
@@ -61,7 +73,15 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 # zip with forward slashes (Compress-Archive in Windows PowerShell 5 writes backslashes, which other unzip tools turn
 # into file names instead of folders): Windows 10+ tar (bsdtar), else .NET with explicit entry names
 $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
-if ($tar) { Push-Location (Split-Path -Parent $stage); & $tar.Source -a -c -f $zip (Split-Path -Leaf $stage); Pop-Location }
+if ($tar) {
+    Push-Location (Split-Path -Parent $stage)
+    try {
+        & $tar.Source -a -c -f $zip (Split-Path -Leaf $stage)
+        if ($LASTEXITCODE -ne 0) { throw "tar.exe failed with exit code $LASTEXITCODE" }
+    } finally {
+        Pop-Location
+    }
+}
 else {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $root = Split-Path -Parent $stage

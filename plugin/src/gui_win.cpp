@@ -27,16 +27,23 @@ namespace paragui {
 
 static const UINT WM_P8_JS = WM_APP + 0x38;
 static const UINT WM_P8_MSG = WM_APP + 0x39;   // a panel message, handled outside the WebView2 event (file dialogs are modal)
-static const wchar_t* CLASS_NAME = L"PARAPOLY800PanelWindow";
+#if PARA_PURE
+static const wchar_t* CLASS_NAME = L"PARAPOLY800PurePanelWindow";
+#else
+static const wchar_t* CLASS_NAME = L"PARAPOLY800ExPanelWindow";
+#endif
+static bool classRegistered = false;
 
 static std::wstring wide(const std::string& s) {
     if (s.empty()) return L"";
     int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    if (n <= 0) return L"";
     std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n); return w;
 }
 static std::string utf8(const wchar_t* w) {
     if (!w || !*w) return "";
     int len = (int)wcslen(w), n = WideCharToMultiByte(CP_UTF8, 0, w, len, nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return "";
     std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w, len, s.data(), n, nullptr, nullptr); return s;
 }
 
@@ -65,10 +72,14 @@ static HINSTANCE module_instance() {
 }
 
 static void run_js(View* v) {
+    const auto alive = v->alive;
     std::vector<std::string> q;
     { std::lock_guard<std::mutex> l(v->jq->m); q.swap(v->jq->q); }
     if (!v->wv) return;   // the panel is not loaded yet: it asks for the whole state ('ready') once it is
-    for (auto& s : q) v->wv->ExecuteScript(wide(s).c_str(), nullptr);
+    for (auto& s : q) {
+        if (!alive->load(std::memory_order_acquire) || !v->wv) break;
+        v->wv->ExecuteScript(wide(s).c_str(), nullptr);
+    }
 }
 
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -76,7 +87,15 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_P8_JS: if (v) run_js(v); return 0;
     case WM_P8_MSG:
-        if (v) { std::vector<std::string> q; q.swap(v->inbox); for (auto& m : q) if (v->core) v->core->handle_json(m); }
+        if (v) {
+            const auto alive = v->alive;
+            std::vector<std::string> q;
+            q.swap(v->inbox);
+            for (auto& m : q) {
+                if (!alive->load(std::memory_order_acquire) || !v->core) break;
+                v->core->handle_json(m);
+            }
+        }
         return 0;
     case WM_SIZE:
         if (v && v->ctl) { RECT r; GetClientRect(hwnd, &r); v->ctl->put_Bounds(r); }
@@ -87,16 +106,16 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static bool register_class() {
-    static bool done = false; if (done) return true;
+    if (classRegistered) return true;
     WNDCLASSEXW wc = {}; wc.cbSize = sizeof wc; wc.lpfnWndProc = wndproc; wc.hInstance = module_instance();
     wc.lpszClassName = CLASS_NAME; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    done = RegisterClassExW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
-    return done;
+    classRegistered = RegisterClassExW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+    return classRegistered;
 }
 
 static std::wstring user_data_dir() {   // WebView2 needs a writable profile folder: %LOCALAPPDATA%\PARA-POLY-800\WebView2 (not next to the DAW's .exe)
     PWSTR p = nullptr; std::wstring d;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) d = std::wstring(p) + L"\\PARA-POLY-800\\WebView2";
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p)) && p && *p) d = std::wstring(p) + L"\\PARA-POLY-800\\WebView2";
     CoTaskMemFree(p); return d;
 }
 
@@ -113,7 +132,8 @@ static void start_webview(View* v) {
             return env->CreateCoreWebView2Controller(v->hwnd,
                 Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([v, alive](HRESULT r2, ICoreWebView2Controller* ctl) -> HRESULT {
                     if (!*alive || FAILED(r2) || !ctl) return S_OK;
-                    v->ctl = ctl; v->ctl->get_CoreWebView2(&v->wv);
+                    v->ctl = ctl;
+                    if (FAILED(v->ctl->get_CoreWebView2(&v->wv)) || !v->wv) return S_OK;
                     ComPtr<ICoreWebView2Settings> s;
                     if (SUCCEEDED(v->wv->get_Settings(&s))) {
                         s->put_AreDefaultContextMenusEnabled(FALSE); s->put_IsStatusBarEnabled(FALSE); s->put_IsZoomControlEnabled(FALSE);
@@ -134,11 +154,12 @@ static void start_webview(View* v) {
                         }).Get(), &tok);
                     RECT rc; GetClientRect(v->hwnd, &rc); v->ctl->put_Bounds(rc); v->ctl->put_IsVisible(v->visible ? TRUE : FALSE);
                     // navigate once the bridge script is registered (the add call completes asynchronously)
-                    v->wv->AddScriptToExecuteOnDocumentCreated(BRIDGE_JS,
+                    HRESULT hrBridge = v->wv->AddScriptToExecuteOnDocumentCreated(BRIDGE_JS,
                         Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([v, alive](HRESULT, LPCWSTR) -> HRESULT {
                             if (*alive && v->wv) v->wv->NavigateToString(wide(para_embedded_ui_html()).c_str());
                             return S_OK;
                         }).Get());
+                    if (FAILED(hrBridge) && *alive && v->wv) v->wv->NavigateToString(wide(para_embedded_ui_html()).c_str());
                     return S_OK;
                 }).Get());
         }).Get());
@@ -160,9 +181,15 @@ View* create(para::Core* core, const std::string&, uint32_t w, uint32_t h) {
     return v;
 }
 bool set_parent(View* v, const clap_window_t* win) {
-    if (!v || !win || !win->win32 || !register_class()) return false;
-    if (v->hwnd) { SetParent(v->hwnd, (HWND)win->win32); return true; }
-    v->hwnd = CreateWindowExW(0, CLASS_NAME, L"PARA/POLY-800", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+    if (!v || !win || (win->api && strcmp(win->api, CLAP_WINDOW_API_WIN32)) || !win->win32 || !register_class()) return false;
+    if (v->hwnd) {
+        SetParent(v->hwnd, (HWND)win->win32);
+        SetWindowPos(v->hwnd, nullptr, 0, 0, (int)v->w, (int)v->h, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+        if (v->ctl) v->ctl->NotifyParentWindowPositionChanged();
+        return true;
+    }
+    const DWORD style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | (v->visible ? WS_VISIBLE : 0);
+    v->hwnd = CreateWindowExW(0, CLASS_NAME, L"PARA/POLY-800", style,
                               0, 0, (int)v->w, (int)v->h, (HWND)win->win32, nullptr, module_instance(), nullptr);
     if (!v->hwnd) return false;
     SetWindowLongPtrW(v->hwnd, GWLP_USERDATA, (LONG_PTR)v);
@@ -188,6 +215,12 @@ void destroy(View* v) {
     v->wv.Reset(); v->ctl.Reset();
     if (v->hwnd) { SetWindowLongPtrW(v->hwnd, GWLP_USERDATA, 0); DestroyWindow(v->hwnd); }
     delete v;   // pending WebView2 callbacks hold their own copy of `alive` and check it before touching the View
+}
+void deinit() {
+    if (classRegistered) {
+        UnregisterClassW(CLASS_NAME, module_instance());
+        classRegistered = false;
+    }
 }
 
 }  // namespace paragui

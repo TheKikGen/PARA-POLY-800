@@ -8,9 +8,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # static runtime: no VC++ redistributable needed
 if(APPLE)
-    project(parapoly800 VERSION 0.0.2 LANGUAGES C CXX OBJC OBJCXX)
+    project(parapoly800 VERSION 0.0.3 LANGUAGES C CXX OBJC OBJCXX)
 else()
-    project(parapoly800 VERSION 0.0.2 LANGUAGES C CXX)
+    project(parapoly800 VERSION 0.0.3 LANGUAGES C CXX)
 endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,14 +62,17 @@ function(para_plugin TARGET OUTNAME PURE AUSUB)
                             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/make_ui.cmake COMMAND_ERROR_IS_FATAL ANY)
     configure_file(${ROOT}/LICENSE ${RES}/LICENSE.txt COPYONLY)
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/resources/THIRD_PARTY_LICENSES.txt ${RES}/THIRD_PARTY_LICENSES.txt COPYONLY)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ROOT}/ui/panel.html ${ROOT}/ui/presets_native.js)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 ${ROOT}/ui/panel.html ${ROOT}/ui/presets_native.js
+                 ${ROOT}/ui/fonts/DSEG14Classic-Regular.woff2 ${CMAKE_CURRENT_SOURCE_DIR}/cmake/make_ui.cmake)
 
+    option(PARA_COPY_AFTER_BUILD "Install built macOS bundles into ~/Library/Audio/Plug-Ins" ON)
     if(APPLE)
         add_library(${TARGET}-impl STATIC ${CORE_SOURCES} ${ROOT}/core/platform_mac.mm src/gui_mac.mm)
         target_link_libraries(${TARGET}-impl PUBLIC clap "-framework Cocoa" "-framework WebKit" "-framework UniformTypeIdentifiers" "-framework AudioToolbox")
         target_compile_options(${TARGET}-impl PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc> -O2)
         set(FORMATS CLAP VST3 AUV2)
-        set(COPY TRUE)
+        set(COPY ${PARA_COPY_AFTER_BUILD})
     else()
         set(EMBED_CPP ${CMAKE_BINARY_DIR}/generated_${TARGET}/para_embedded.cpp)
         add_custom_command(OUTPUT ${EMBED_CPP}
@@ -104,15 +107,18 @@ function(para_plugin TARGET OUTNAME PURE AUSUB)
         AUV2_INSTRUMENT_TYPE "aumu"
     )
     if(APPLE)   # the panel / licences into every bundle (built and installed copies) on EVERY build: a panel change needs no relink
-        set(PI $ENV{HOME}/Library/Audio/Plug-Ins)
-        add_custom_target(${TARGET}_resources ALL
+        set(RES_CMDS
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${CMAKE_BINARY_DIR}/out/${OUTNAME}.clap/Contents/Resources
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${CMAKE_BINARY_DIR}/out/${OUTNAME}.vst3/Contents/Resources
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${CMAKE_BINARY_DIR}/out/${OUTNAME}.component/Contents/Resources
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/CLAP/${OUTNAME}.clap/Contents/Resources
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/VST3/${OUTNAME}.vst3/Contents/Resources
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/Components/${OUTNAME}.component/Contents/Resources
-            COMMENT "${OUTNAME}: panel and licences into the bundles")
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${CMAKE_BINARY_DIR}/out/${OUTNAME}.component/Contents/Resources)
+        if(PARA_COPY_AFTER_BUILD)
+            set(PI $ENV{HOME}/Library/Audio/Plug-Ins)
+            list(APPEND RES_CMDS
+                COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/CLAP/${OUTNAME}.clap/Contents/Resources
+                COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/VST3/${OUTNAME}.vst3/Contents/Resources
+                COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/Components/${OUTNAME}.component/Contents/Resources)
+        endif()
+        add_custom_target(${TARGET}_resources ALL ${RES_CMDS} COMMENT "${OUTNAME}: panel and licences into the bundles")
         add_dependencies(${TARGET}_resources ${TARGET}_clap ${TARGET}_vst3 ${TARGET}_auv2)
     endif()
 endfunction()
