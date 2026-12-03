@@ -40,7 +40,23 @@
      Windows x64 · CLAP and VST3</p>
   <p><a href="https://github.com/mtzvfilm/PARA-POLY-800/blob/main/docs/INSTALL.md">Installation guide</a> ·
      <a href="https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.3-alpha">Release notes</a> ·
+     <a href="#known-bugs">Known bugs</a> ·
      <a href="https://github.com/mtzvfilm/PARA-POLY-800">Source code</a></p>
+
+  <h2 id="known-bugs">KNOWN BUGS <small>0.0.3 ALPHA</small></h2>
+  <p>These issues are open in the current release. Unless stated otherwise, findings apply to PARA and EX.</p>
+  <ul>
+    <li><b>VST3 audio processing:</b> the adapter retains active-note entries after notes end. A test of 10,000 sequential notes showed growing memory use and allocations on the audio thread, with increasing note processing work.</li>
+    <li><b>Preset changes:</b> under concurrent preset changes, the audio engine can briefly combine parameters from two presets. This was reproduced in a two-thread stress test.</li>
+    <li><b>AU and VST3 audio interruptions:</b> code review identified lock contention paths that can produce a silent AU block or delay VST3 processing. Their frequency in DAWs has not been measured.</li>
+    <li><b>MIDI channels:</b> releasing a note on one channel can stop the same note still held on another channel.</li>
+    <li><b>All Sound Off:</b> MIDI CC120 can leave a release tail audible.</li>
+    <li><b>Opening the panel:</b> opening a fresh instance's panel for the first time can load factory preset A-11 and change the initial sound.</li>
+    <li><b>Preset identity:</b> after saving a sound to a new slot, the project state can retain the previous preset name and slot.</li>
+    <li><b>Multiple instances:</b> a stale panel can overwrite a preset saved by another instance without an overwrite confirmation.</li>
+    <li><b>Failed preset save:</b> the panel displays an error but can continue to show the unsaved patch in its bank.</li>
+    <li><b>EX MG Sync:</b> tempos of exactly 20 and 400 BPM are ignored in the tested engine path. Transport phase correction was not covered by that test.</li>
+  </ul>
 
   <h2>NEW IN 0.0.3</h2>
   <ul>
