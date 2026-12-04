@@ -303,10 +303,19 @@ void Core::render(float* L, float* R, int n) {
     }
     if (!pure) fx.process2(L, R, n);
     const float targetGain = output_gain(volume, presetGain);
+    auto soft_limit = [](float x) -> float {
+        constexpr float kThreshold = 0.74f;   // -2.6 dBFS: linear (bit-exact) for 1-3 voice Poly-800 levels
+        constexpr float kCeiling = 0.94f;     // -0.54 dBFS: preserves inter-sample true peak <= 0 dBTP
+        constexpr float kSpan = kCeiling - kThreshold;
+        const float ax = std::fabs(x);
+        if (ax <= kThreshold) return x;
+        const float y = kThreshold + kSpan * std::tanh((ax - kThreshold) / kSpan);
+        return std::clamp(x < 0.0f ? -y : y, -1.0f, 1.0f);
+    };
     for (int i = 0; i < n; ++i) {
         outputGain += gainSmoothing * (targetGain - outputGain);
         const float left = L[i] * outputGain, right = R[i] * outputGain;
-        if (std::isfinite(left) && std::isfinite(right)) { L[i] = std::clamp(left, -1.0f, 1.0f); R[i] = std::clamp(right, -1.0f, 1.0f); }
+        if (std::isfinite(left) && std::isfinite(right)) { L[i] = soft_limit(left); R[i] = soft_limit(right); }
         else { L[i] = R[i] = 0; invalid = true; }
     }
     if (invalid) {
