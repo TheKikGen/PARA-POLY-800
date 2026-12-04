@@ -9,6 +9,7 @@
 #include <mutex>
 #include <atomic>
 #include <bitset>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -172,6 +173,11 @@ static_assert(Parameters[PureParameterCount].group == ParameterGroup::FX);
 
 class Core {
 public:
+    struct NoteRef {
+        int port = -1, channel = -1, key = -1;
+        int32_t id = -1;
+    };
+
     explicit Core(bool pure);
     ~Core();
     // web view bridge (UI thread)
@@ -194,35 +200,47 @@ public:
     void clear_panel_dirty() { panelDirty.exchange(false, std::memory_order_acquire); }
     void retry_panel_changes() { panelDirty.store(true, std::memory_order_release); }
     void sync_audio_parameters();
+    bool poll_param_ui();
     void send_parameter_values();
     std::function<void(bool)> parameters_changed;
+    std::function<void()> state_changed;
     void render(float* L, float* R, int n);
     void note(int key, bool on);
     void clap_note_on(int port, int channel, int key, int32_t id);
     void clap_note_end(int port, int channel, int key, int32_t id, bool choke);
+    bool peek_ended_note(NoteRef& out) const;
+    void consume_ended_note();
+    bool pop_ended_note(NoteRef& out);
     void midi(uint8_t st, uint8_t d1, uint8_t d2);          // notes, pitch bend, CC1 (joystick), CC64 (sustain), CC120/123
     void set_host_tempo(double bpm, bool playing, double beats);   // beats: song position (quarter notes) for MG sync
     // plugin state: the current sound (program, voice settings, effects), its bank slot / name, the volume
     std::string get_state();
     bool set_state(const std::string& d);
 private:
-    struct Actions { uint64_t presetRevision = 0, panicRevision = 0; };
+    struct ControlSnapshot {
+        std::array<int, ParameterCount> values{};
+        std::array<uint64_t, ParameterCount> seq{};
+        uint64_t presetRevision = 0, panicRevision = 0;
+    };
     // A single producer (serialized control calls) and a single audio consumer.
     // Each side owns a slot. The atomic slot holds the latest publication and its dirty bit.
     static constexpr unsigned Pending = 4;
     static_assert(std::atomic<unsigned>::is_always_lock_free);
     std::mutex controlMutex;
-    Actions actions, appliedActions;
-    std::array<Actions, 3> mailbox;
+    ControlSnapshot snapshot;
+    std::array<ControlSnapshot, 3> mailbox;
     std::atomic<unsigned> readySlot{1};
     unsigned writeSlot = 2, readSlot = 0;
+    uint64_t appliedPresetRevision = 0, appliedPanicRevision = 0;
+    std::array<uint64_t, ParameterCount> appliedUiSeq{};
 
     static_assert(std::atomic<int>::is_always_lock_free);
-    std::array<std::atomic<int>, ParameterCount> parameterValues, panelValues;
-    std::array<int, ParameterCount> appliedParameters;
+    std::array<std::atomic<int>, ParameterCount> publishedValues, hostValues, panelValues;
+    std::array<int, ParameterCount> appliedParameters{};
     static_assert(std::atomic<bool>::is_always_lock_free);
-    std::array<std::atomic<bool>, ParameterCount> panelChanges;
-    std::atomic<bool> dirtyParameters{true}, panelDirty{false}, parameterStateChanged{false};
+    std::array<std::atomic<bool>, ParameterCount> hostDirty{}, panelChanges{};
+    std::atomic<bool> dirtyHost{false}, panelDirty{false}, parameterStateChanged{false}, paramUiDirty{false};
+    uint64_t paramUiMs = 0;
 
     bool pure;
     p800::Dco eng; p800fx::FX fx;
@@ -235,9 +253,14 @@ private:
         int32_t id = -1;
         bool down = false;
     };
+    static constexpr unsigned EndedCapacity = 256;
     std::array<HeldNote, 128> clapNotes{};
-    bool sus = false; std::bitset<128> susHeld, midiHeld;
-    std::string stLed, stName; int stB = 0, stS = 0;   // last sound, as the panel sent it (JSON)
+    std::array<NoteRef, EndedCapacity> endedNotes{};
+    unsigned endedHead = 0, endedTail = 0;
+    bool sus = false;
+    std::bitset<128> susHeld;
+    std::array<std::bitset<128>, 16> midiHeld{};
+    std::string stLed = "INIT", stName = "INIT PROGRAM"; int stB = 0, stS = 0;   // last sound, as the panel sent it (JSON)
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     std::string user_file() const;
     bool set_panel_parameter(unsigned index, double value, bool record);
@@ -245,10 +268,16 @@ private:
     std::string state_parameters(ParameterGroup group) const;
     std::string state_program() const;
     std::string state_object_json() const;
-    void sync_parameters(bool preset = false);
+    void apply_parameter_value(unsigned index, int value, bool& programChanged, bool& filterChanged, bool& voiceChanged);
+    void finish_audio_parameter_sync(bool preset, bool programChanged, bool filterChanged, bool voiceChanged);
+    void sync_host_parameters();
+    void push_ended_note(int port, int channel, int key, int32_t id);
+    void collect_ended_notes();
+    bool key_still_held(int foldedPitch) const;
     void publish();
     void do_import();
     void all_off();
+    void all_sound_off();
 };
 
 std::string json_dump(const Json& j);

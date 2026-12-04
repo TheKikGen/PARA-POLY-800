@@ -394,7 +394,8 @@ public:
         double b0[3] = {1, 0, 0}, a0[3] = {1, w * P_HP2F / P_HP2Q, w * w * P_HP2F * P_HP2F};
         double b1[3] = {0, 1, 0}, a1[3] = {0, 1, w * P_HP1F};
         double b2[3] = {0, 0, w * w * P_RLPF * P_RLPF}, a2[3] = {1, w * P_RLPF / P_RLPQ, w * w * P_RLPF * P_RLPF};
-        for (auto& C : chains) { C.sec[0].set(b0, a0, fs, P_HP2F); C.sec[1].set(b1, a1, fs, P_HP1F); C.rlp.set(b2, a2, fs, P_RLPF); }
+        const double rlpPrewarp = P_RLPF <= 0.45 * fs ? P_RLPF : 0.35 * fs;
+        for (auto& C : chains) { C.sec[0].set(b0, a0, fs, P_HP2F); C.sec[1].set(b1, a1, fs, P_HP1F); C.rlp.set(b2, a2, fs, rlpPrewarp); }
         aCut = 1 - std::exp(-1.0 / (0.004 * fs));          // cutoff smoothing (no zipper), 4 ms
         for (int l = 0; l < 8; l++) { double fc = FOOT_HP[l / 4][l % 4]; if (fc > 0) { double bh[3] = {0, 1, 0}, ah[3] = {0, 1, w * fc}; for (auto& C : chains) C.footHp[l].set(bh, ah, fs, std::max(fc, 1.0)); } }
         aOff = std::exp(-1.0 / (OFF_TAU * fs)); aDeg = 1 - std::exp(-1.0 / (DEG_TAU * fs));
@@ -452,7 +453,12 @@ public:
             silenceExtraVoices();
             if (voiceCountChanged) for (auto& v : voices) v.eg[1] = DegCh{};
         }
-        if (programChange) { rr = 0; stack.clear(); for (auto& v : voices) { v.on = false; v.key = -1; v.gTone = v.gPed = 0; v.eg[0] = v.eg[1] = DegCh(); v.onT = v.offT = -1; v.held = v.gate = false; } }
+        if (programChange) {
+            rr = 0;
+            stack.clear();
+            for (auto& v : voices) { v.on = false; v.key = -1; v.gTone = v.gPed = 0; v.eg[0] = v.eg[1] = DegCh(); v.onT = v.offT = -1; v.held = v.gate = false; }
+            for (auto& C : chains) { C.e3ch = DegCh{}; C.e3 = C.e3v = 0; C.e3onT = C.e3offT = -1; }
+        }
         if (rr >= nv) rr = 0;
         if (snap) { for (int c = 0; c < 2; c++) lvCur[c] = lvTab[std::clamp(p.level[c], 0, 31)]; for (int j = 0; j < 8; j++) { chains[j].cutCur = cutTarget(j); chains[j].kCur = resonanceTarget; } }
     }
@@ -463,7 +469,7 @@ public:
     // CC 32/64/96/127 -> +-41/79/112/135 cents = MG_DC[4/8/12/15] after the 13 Hz smoothing, both notes within 2 c).
     // Combination with the program's MG->DCO depth not measured (taken as the larger index).
     void setMod(int cc) { joyDco = std::clamp(cc, 0, 127) >> 3; }
-    void setTempo(double bpm) { if (bpm > 20 && bpm < 400) tempo = bpm; }
+    void setTempo(double bpm) { if (std::isfinite(bpm) && bpm >= 20.0 && bpm <= 400.0) tempo = bpm; }
     void setClockBeats(double beats) {   // host clock position (beats since Start): synced MGs follow it
         if (vc.mgsync) {
             double ph = beats / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)];
@@ -486,7 +492,26 @@ public:
         }
         for (int j = 0; j < nChains; ++j) chainOff(j);
     }
+    void allSoundOff() {
+        stack.clear();
+        rr = 0;
+        for (auto& v : voices) {
+            v.on = v.held = v.gate = false;
+            v.onT = v.offT = -1;
+            v.key = -1;
+            v.gTone = v.gPed = 0;
+            v.eg[0] = v.eg[1] = DegCh{};
+        }
+        for (auto& C : chains) {
+            C.e3ch = DegCh{};
+            C.e3 = C.e3v = 0;
+            C.e3onT = C.e3offT = -1;
+        }
+        clear_signal_state();
+    }
     void reset() {
+        bendTarget = bendCur = 0;
+        joyDco = 0;
         setProg(p, true);
         for (auto& C : chains) {
             C.e3ch = DegCh{};
@@ -494,6 +519,17 @@ public:
             C.e3onT = C.e3offT = -1;
         }
         clear_signal_state();
+    }
+    bool isKeyActive(int key) const {
+        const int folded = fold_key(key);
+        if (vc.mode != 0 && std::find(stack.begin(), stack.end(), folded) != stack.end())
+            return true;
+        for (int i = 0; i < nv; ++i) {
+            const Voice& v = voices[i];
+            if (v.key == folded && (v.on || v.gate || v.gTone > 1e-9 || v.gPed > 1e-9))
+                return true;
+        }
+        return false;
     }
     void clear_signal_state() {
         for (int j = 0; j < (int)chains.size(); ++j) clear_chain_signal(j);
@@ -559,14 +595,18 @@ public:
         if (split) {
             const auto& shared = chains[0];
             auto& right = chains[1];
-            right.lastKey = shared.lastKey;
-            clear_chain_signal(1);
             const bool hasVoice = uniN() > 1;
+            right.lastKey = shared.lastKey;
             right.e3ch = hasVoice ? shared.e3ch : DegCh{};
             right.e3 = hasVoice ? shared.e3 : 0;
             right.e3v = hasVoice ? shared.e3v : 0;
             right.e3onT = hasVoice ? shared.e3onT : -1;
             right.e3offT = hasVoice ? shared.e3offT : -1;
+            clear_chain_signal(1);
+            if (hasVoice) {
+                right.cutCur = shared.cutCur;
+                right.kCur = shared.kCur;
+            }
         }
         if (re) { rr = 0; stack.clear(); for (auto& v : voices) if (v.on) { v.on = false; v.offT = std::max(DEG_LOFF, v.onT + DEG_TICK); }
                   for (int j = 0; j < 8; j++) chainOff(j); }

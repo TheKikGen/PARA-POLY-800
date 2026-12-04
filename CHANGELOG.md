@@ -1,3 +1,23 @@
+# PARA/POLY-800 0.0.4 alpha
+
+Changes since [0.0.3 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.3-alpha). Binary installers in this release target **macOS** (AU, CLAP, VST3); Windows x64 prebuilt binaries remain at [0.0.3 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.3-alpha) and will receive these fixes in the next release (source builds work on both platforms).
+
+## Audio thread, VST3 note release and preset atomicity
+
+- Emitted `CLAP_EVENT_NOTE_END` (via a non-allocating 256-slot audio-thread ring queue with backpressure retry) when notes finish their release, are retriggered, choked, killed via MIDI CC 120, or cleared on reset/program change. Resolves VST3 `clap-wrapper` `_activeNotes` growth across long sessions.
+- Replaced per-parameter atomic writes during preset switching with a lock-free triple-buffered `ControlSnapshot` (`mailbox[3]`), and separated UI updates from Host Automation (`hostValues` / `hostDirty`) and main-thread queries (`publishedValues`), preventing torn/mixed preset state on the audio thread.
+- Added `Dco::allSoundOff()` and routed MIDI CC 120 (All Sound Off) to immediate voice/FX silence while keeping CC 123 (All Notes Off) releasing cleanly.
+- Tracked held MIDI keys per channel (`16 x 128` bits) so releasing a note on one MIDI channel does not stop the same key held on another channel or CLAP voice.
+- Fixed `Dco::setTempo()` bounds to include exactly `20` and `400` BPM (`>= 20.0 && <= 400.0`), cleared pitch bend / mod targets in `Dco::reset()`, cleared chain DEG3 state in `Dco::setProg(..., true)`, and preserved chain cutoff/resonance and DEG3 state across Unison width `0 -> >0` splits.
+- Prewarped `C.rlp` safely below Nyquist at 44.1 and 48 kHz (`rlpPrewarp = P_RLPF <= 0.45 * fs ? P_RLPF : 0.35 * fs`) while preserving identical 96 kHz coefficients (`-1.14 dB @ 20 kHz`). Added sample-rate and range guards in `p800_fx.h`, plus `kbd_track = 3 -> 0` normalization for Poly-800 Mk I imports.
+
+## Panel sync, user banks and host integration
+
+- Preserved the initial `INIT` / `INIT PROGRAM` sound when opening a fresh plugin panel (stopped sending `"prog": null`), and changed EX `Init` to send a single atomic `{t:'init', ...}` message without recording a spurious `v_gain` automation gesture.
+- Throttled host-to-UI parameter redraws (~33 ms trailing sync in `pl_process`) and cached cell HTML in `paintP()` to avoid redundant DOM writes during dense automation.
+- Locked `user_presets.json` with `UserFileLock` during `ready` and new `reload_user` drawer refreshes, added cross-instance overwrite conflict detection (`hostUserConflict`), prevented optimistic panel bank mutations before disk write confirmation, and marked host state dirty with updated `stB`/`stS`/`stLed`/`stName` after slot saves.
+- Added CLAP host extension `nullptr` checks and `updates & 8` host-dirty handling, rejected zero-sized `gui_set_size`, added macOS `nil` guards in `platform_mac.mm` and `<windows.h>` `NOMINMAX`/`WIN32_LEAN_AND_MEAN` guards, and versioned macOS Obj-C class names via `PARA_VERSION_ID` (`0_0_4`).
+
 # PARA/POLY-800 0.0.3 alpha
 
 Changes since [0.0.2 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.2-alpha). The release covers PARA/POLY-800 and PARA/POLY-800EX.

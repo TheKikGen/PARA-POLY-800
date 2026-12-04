@@ -209,7 +209,7 @@ void set_visible(View* v, bool on) {
 void destroy(View* v) {
     if (!v) return;
     *v->alive = false;
-    v->core->js = nullptr;
+    if (v->core) v->core->js = nullptr;
     { std::lock_guard<std::mutex> l(v->jq->m); v->jq->hwnd = nullptr; v->jq->q.clear(); }
     if (v->ctl) v->ctl->Close();
     v->wv.Reset(); v->ctl.Reset();

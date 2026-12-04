@@ -8,9 +8,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # static runtime: no VC++ redistributable needed
 if(APPLE)
-    project(parapoly800 VERSION 0.0.3 LANGUAGES C CXX OBJC OBJCXX)
+    project(parapoly800 VERSION 0.0.4 LANGUAGES C CXX OBJC OBJCXX)
 else()
-    project(parapoly800 VERSION 0.0.3 LANGUAGES C CXX)
+    project(parapoly800 VERSION 0.0.4 LANGUAGES C CXX)
 endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -87,7 +87,8 @@ function(para_plugin TARGET OUTNAME PURE AUSUB)
         set(COPY FALSE)   # Program Files\Common Files needs admin rights: copy by hand / with the installer
     endif()
     target_include_directories(${TARGET}-impl PRIVATE ${ROOT}/core ${ROOT}/engine)
-    target_compile_definitions(${TARGET}-impl PRIVATE PARA_PURE=${PURE} PARA_VERSION="${PROJECT_VERSION}")
+    string(REPLACE "." "_" PARA_VERSION_ID "${PROJECT_VERSION}")
+    target_compile_definitions(${TARGET}-impl PRIVATE PARA_PURE=${PURE} PARA_VERSION="${PROJECT_VERSION}" PARA_VERSION_ID=${PARA_VERSION_ID})
 
     make_clapfirst_plugins(
         TARGET_NAME ${TARGET}

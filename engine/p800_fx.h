@@ -49,10 +49,10 @@ struct Tank {
     double bw = 0, dmp[2] = {0, 0}, hp[2] = {0, 0}, hpIn = 0, mph = 0, gph = 0, sr = 48000;
     double inputHighpass = 0, inputLowpass = 0, tankHighpass = 0;
     void init(double s) {
-        sr = s;
-        inputHighpass = 1 - std::exp(-2 * PI * 140 / sr);
-        inputLowpass = 1 - std::exp(-2 * PI * 9500 / sr);
-        tankHighpass = 1 - std::exp(-2 * PI * 110 / sr);
+        sr = std::isfinite(s) && s >= 8000.0 && s <= 768000.0 ? s : 48000.0;
+        inputHighpass = 1 - std::exp(-2 * PI * std::min(140.0, 0.45 * sr) / sr);
+        inputLowpass = 1 - std::exp(-2 * PI * std::min(9500.0, 0.45 * sr) / sr);
+        tankHighpass = 1 - std::exp(-2 * PI * std::min(110.0, 0.45 * sr) / sr);
         const double K = sr / 29761.0 * 2.6;   // room for size scaling up to 2.6
         static const int ID[4] = {142, 107, 379, 277}, AP1[2] = {672, 908}, DL1[2] = {4453, 4217}, AP2[2] = {1800, 2656}, DL2[2] = {3720, 3163};
         pre.init((int)(0.25 * sr) + 8); sh.init((int)(0.2 * sr));
@@ -114,18 +114,23 @@ class FX {
 public:
     explicit FX(double rate = 48000) { set_sample_rate(rate); }
     void set_sample_rate(double rate) {
+        if (!std::isfinite(rate) || rate < 8000.0 || rate > 768000.0) rate = 48000.0;
         sr = rate;
         dlL.init((int)(2.6 * sr)); dlR.init((int)(2.6 * sr)); tank.init(sr);
         alpha = 1 - std::exp(-1 / (0.008 * sr));
-        hpAlpha = 1 - std::exp(-2 * PI * 120 / sr);
+        hpAlpha = 1 - std::exp(-2 * PI * std::min(120.0, 0.45 * sr) / sr);
         delayGlide[0] = 1 - std::exp(-4.0 / sr);
         delayGlide[1] = 1 - std::exp(-20.0 / sr);
         delayTarget = delay_seconds() * sr;
         reset();
     }
     void set(int index, int value) {
-        if (index < 0 || index >= FX_N || p[index] == value) return;
-        p[index] = value;
+        if (index < 0 || index >= FX_N) return;
+        const int clamped = (index == DelayOn || index == ReverbOn) ? std::clamp(value, 0, 1)
+                          : (index == DelayType || index == ReverbType) ? std::clamp(value, 0, 2)
+                                                                          : std::clamp(value, 0, 65535);
+        if (p[index] == clamped) return;
+        p[index] = clamped;
         if (index == DelayTime) delayTarget = delay_seconds() * sr;
         if (index == DelayTone) update_tone();
     }
@@ -203,9 +208,10 @@ private:
     }
     void update_tone() {
         const double u = normalized(DelayTone);
-        const double hz = activeDelay == 0 ? 1500 * std::pow(6.0, u)
-                        : activeDelay == 1 ? 900 * std::pow(5.0, u)
-                                           : 2500 * std::pow(7.0, u);
+        const double rawHz = activeDelay == 0 ? 1500 * std::pow(6.0, u)
+                           : activeDelay == 1 ? 900 * std::pow(5.0, u)
+                                              : 2500 * std::pow(7.0, u);
+        const double hz = std::min(rawHz, 0.45 * sr);
         toneTarget = 1 - std::exp(-2 * PI * hz / sr);
     }
     void process_delay(double& l, double& r) {

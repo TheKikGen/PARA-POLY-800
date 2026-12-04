@@ -30,7 +30,7 @@ static const uint32_t STAGE_H = 560;
 static const uint32_t STAGE_H = 850;
 #endif
 #ifndef PARA_VERSION
-#define PARA_VERSION "0.0.3"
+#define PARA_VERSION "0.0.4"
 #endif
 
 namespace fs = std::filesystem;
@@ -127,7 +127,10 @@ static bool gui_adjust_size(const clap_plugin_t* p, uint32_t* w, uint32_t* h) {
     *h = (uint32_t)std::lround(*w * (double)STAGE_H / 1600.0);
     return true;
 }
-static bool gui_set_size(const clap_plugin_t* p, uint32_t w, uint32_t h) { ParaPlugin* pl = P(p); pl->w = w; pl->h = h; paragui::set_size(pl->view, w, h); return true; }
+static bool gui_set_size(const clap_plugin_t* p, uint32_t w, uint32_t h) {
+    if (w == 0 || h == 0) return false;
+    ParaPlugin* pl = P(p); pl->w = w; pl->h = h; paragui::set_size(pl->view, w, h); return true;
+}
 static bool gui_set_parent(const clap_plugin_t* p, const clap_window_t* win) { return paragui::set_parent(P(p)->view, win); }
 static bool gui_set_transient(const clap_plugin_t*, const clap_window_t*) { return false; }
 static void gui_suggest_title(const clap_plugin_t*, const char*) {}
@@ -138,6 +141,7 @@ static const clap_plugin_gui_t GUI = {gui_supported, gui_preferred, gui_create, 
 
 // ---------------------------------------------------------------- parameters and latency
 static void request_main(ParaPlugin* pl, unsigned update) {
+    if (!pl || !pl->host || !pl->host->request_callback) return;
     if (!pl->mainUpdates.fetch_or(update, std::memory_order_acq_rel))
         pl->host->request_callback(pl->host);
 }
@@ -210,10 +214,25 @@ static bool param_from_text(const clap_plugin_t* p, clap_id id, const char* text
     *value = param.plain(param.units(v));
     return true;
 }
-static void receive_param(ParaPlugin* pl, const clap_event_param_value_t& event) {
+static void receive_param(ParaPlugin* pl, const clap_event_param_value_t& event, bool immediateUi) {
     if (event.note_id != -1 || event.port_index != -1 || event.channel != -1 || event.key != -1) return;
     const int index = pl->core->parameter_index(event.param_id);
-    if (index >= 0 && pl->core->set_host_parameter(index, event.value)) request_main(pl, 1);
+    if (index >= 0 && pl->core->set_host_parameter(index, event.value) && immediateUi) request_main(pl, 1);
+}
+static void send_ended_notes(ParaPlugin* pl, const clap_output_events_t* out) {
+    if (!pl || !pl->core || !out || !out->try_push) return;
+    para::Core::NoteRef ref;
+    while (pl->core->peek_ended_note(ref)) {
+        clap_event_note_t ev{};
+        ev.header = {sizeof ev, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_END, 0};
+        ev.note_id = ref.id;
+        ev.port_index = (int16_t)ref.port;
+        ev.channel = (int16_t)ref.channel;
+        ev.key = (int16_t)ref.key;
+        ev.velocity = 0.0;
+        if (!out->try_push(out, &ev.header)) return;
+        pl->core->consume_ended_note();
+    }
 }
 static bool send_gesture(ParaPlugin* pl, const clap_output_events_t* out) {
     using Stage = ParaPlugin::GestureStage;
@@ -262,14 +281,16 @@ static void send_panel_changes(ParaPlugin* pl, const clap_output_events_t* out) 
 static void param_flush(const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t* out) {
     auto* pl = P(p);
     send_panel_changes(pl, out);
-    if (!in) return;
-    const uint32_t count = in->size(in);
-    for (uint32_t i = 0; i < count; ++i) {
-        const auto* e = in->get(in, i);
-        if (e && e->size >= sizeof(clap_event_param_value_t) &&
-            e->space_id == CLAP_CORE_EVENT_SPACE_ID && e->type == CLAP_EVENT_PARAM_VALUE)
-            receive_param(pl, *(const clap_event_param_value_t*)e);
+    if (in) {
+        const uint32_t count = in->size(in);
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto* e = in->get(in, i);
+            if (e && e->size >= sizeof(clap_event_param_value_t) &&
+                e->space_id == CLAP_CORE_EVENT_SPACE_ID && e->type == CLAP_EVENT_PARAM_VALUE)
+                receive_param(pl, *(const clap_event_param_value_t*)e, true);
+        }
     }
+    send_ended_notes(pl, out);
 }
 static const clap_plugin_params_t PARAMS = {param_count, param_info, param_value, param_to_text, param_from_text, param_flush};
 static uint32_t latency(const clap_plugin_t*) { return p800::Dco::latencyHostSamples(); }
@@ -278,11 +299,16 @@ static const clap_plugin_latency_t LATENCY = {latency};
 // ---------------------------------------------------------------- plugin
 static bool pl_init(const clap_plugin_t* p) {
     auto* pl = P(p);
-    pl->hostParams = (const clap_host_params_t*)pl->host->get_extension(pl->host, CLAP_EXT_PARAMS);
-    pl->hostState = (const clap_host_state_t*)pl->host->get_extension(pl->host, CLAP_EXT_STATE);
+    if (pl->host && pl->host->get_extension) {
+        pl->hostParams = (const clap_host_params_t*)pl->host->get_extension(pl->host, CLAP_EXT_PARAMS);
+        pl->hostState = (const clap_host_state_t*)pl->host->get_extension(pl->host, CLAP_EXT_STATE);
+    }
     pl->core = new para::Core(PARA_PURE != 0);
     pl->core->parameters_changed = [pl](bool record) {
         request_main(pl, record ? 2 : 4);
+    };
+    pl->core->state_changed = [pl]() {
+        request_main(pl, 8);
     };
     return true;
 }
@@ -311,7 +337,7 @@ static void handle_event(ParaPlugin* pl, const clap_event_header_t* e) {
         break;
     }
     case CLAP_EVENT_PARAM_VALUE:
-        if (e->size >= sizeof(clap_event_param_value_t)) receive_param(pl, *(const clap_event_param_value_t*)e);
+        if (e->size >= sizeof(clap_event_param_value_t)) receive_param(pl, *(const clap_event_param_value_t*)e, false);
         break;
     case CLAP_EVENT_MIDI: {
         if (e->size < sizeof(clap_event_midi_t)) break;
@@ -326,6 +352,7 @@ static clap_process_status pl_process(const clap_plugin_t* p, const clap_process
     if (!pr) return CLAP_PROCESS_ERROR;
     ParaPlugin* pl = P(p);
     pl->core->begin_block();
+    send_ended_notes(pl, pr->out_events);
     send_panel_changes(pl, pr->out_events);
     if (pr->transport && (pr->transport->flags & CLAP_TRANSPORT_HAS_TEMPO)) {
         const bool playing = pr->transport->flags & CLAP_TRANSPORT_IS_PLAYING, beats = pr->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
@@ -341,6 +368,8 @@ static clap_process_status pl_process(const clap_plugin_t* p, const clap_process
         for (uint32_t ei = 0; ei < ne; ++ei) {
             if (const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei)) handle_event(pl, e);
         }
+        send_ended_notes(pl, pr->out_events);
+        if (pl->core->poll_param_ui()) request_main(pl, 1);
         return CLAP_PROCESS_CONTINUE;
     }
     float* L = pr->audio_outputs[0].data32[0]; float* R = pr->audio_outputs[0].data32[1];
@@ -355,6 +384,8 @@ static clap_process_status pl_process(const clap_plugin_t* p, const clap_process
         if (const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei)) handle_event(pl, e);
         ++ei;
     }
+    send_ended_notes(pl, pr->out_events);
+    if (pl->core->poll_param_ui()) request_main(pl, 1);
     return CLAP_PROCESS_CONTINUE;
 }
 static const void* pl_get_extension(const clap_plugin_t*, const char* id) {
@@ -369,16 +400,17 @@ static const void* pl_get_extension(const clap_plugin_t*, const char* id) {
 }
 static void pl_on_main_thread(const clap_plugin_t* p) {
     auto* pl = P(p);
+    if (!pl || !pl->core) return;
     const unsigned updates = pl->mainUpdates.exchange(0, std::memory_order_acq_rel);
     if (updates & 1) pl->core->send_parameter_values();
     if (updates & 2) {
-        if (pl->hostParams) pl->hostParams->request_flush(pl->host);
-        else pl->host->request_process(pl->host);
+        if (pl->host && pl->hostParams && pl->hostParams->request_flush) pl->hostParams->request_flush(pl->host);
+        else if (pl->host && pl->host->request_process) pl->host->request_process(pl->host);
     }
-    if (updates & 4) {
-        if (pl->hostParams) pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
-        if (pl->hostState) pl->hostState->mark_dirty(pl->host);
-    }
+    if ((updates & 4) && pl->host && pl->hostParams && pl->hostParams->rescan)
+        pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
+    if ((updates & (4 | 8)) && pl->host && pl->hostState && pl->hostState->mark_dirty)
+        pl->hostState->mark_dirty(pl->host);
 }
 static const clap_plugin_t* create(const clap_host_t* host) {
     ParaPlugin* pl = new ParaPlugin(); pl->host = host;

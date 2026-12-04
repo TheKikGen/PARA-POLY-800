@@ -285,9 +285,9 @@ inline Result decode_tape(const std::vector<float>& xin, double sr, double level
 // (low nibble first), F7. Decoded, the data ends with 64 programs of 26 bytes followed by one byte; the first 21 bytes
 // of each program have the Mk I layout (tools/p8_patch.py), bytes 21..25 are MkII additions (digital delay / EQ) that
 // this engine does not have and are ignored. The block before the programs (other memory) is not used.
-inline bool prog_ok(const uint8_t* r) {   // Mk I record within the panel ranges
+inline bool prog_ok(const uint8_t* r) {   // Mk I record within the panel ranges (2-bit kbd field can be 0..3; unit treats 3 as Off)
     int o1 = r[0] & 3, o2 = (r[0] >> 2) & 3, w1 = (r[0] >> 4) & 3, w2 = (r[0] >> 6) & 3, iv = r[3] & 15, cut = r[6] & 127, kbd = r[20] >> 6;
-    return o1 <= 2 && o2 <= 2 && w1 <= 1 && w2 <= 1 && iv <= 12 && cut <= 99 && kbd <= 2;
+    return o1 <= 2 && o2 <= 2 && w1 <= 1 && w2 <= 1 && iv <= 12 && cut <= 99 && kbd <= 3;
 }
 inline Result decode_sysex(const std::vector<uint8_t>& d) {
     Result R;

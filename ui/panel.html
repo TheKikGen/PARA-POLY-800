@@ -106,7 +106,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
   <div id="volwrap"><span>VOLUME</span><div id="volbox"><input type="range" id="volsl" min="-96" max="6" step="0.1" value="0"></div></div>
 </div>
 <div id="chart"><div class="prow" id="row1"></div><div class="prow" id="row3"></div><div class="prow" id="row2"></div><div class="prow" id="row4"></div><div class="prow" id="row5"></div></div>
-<div id="foot"><span>VER. 0.0.3 ALPHA</span><span>DSP BY MTZVFILM · IG: MTZV_FILM</span></div>
+<div id="foot"><span>VER. 0.0.4 ALPHA</span><span>DSP BY MTZVFILM · IG: MTZV_FILM</span></div>
 </div>
 <div class="drawer" id="pdrawer">
   <h3>BANK</h3>
@@ -201,12 +201,17 @@ function disp(p){
  return Number.isFinite(v)?Math.min(p.mx,Math.max(p.mn,Math.trunc(v))):p.mn;
 }
 let _ph=false; function phases(){if(_ph)return;_ph=true;document.querySelectorAll('.sd .pc .vv').forEach((e,i)=>{e.style.animationDuration=(4.2+((i*37)%23)/10)+'s';e.style.animationDelay=(-((i*53)%47)/10)+'s'})}
+const LAST_HTML=Object.create(null);
 function paintP(){phases();for(const p of ALL){const c=document.getElementById('c_'+p.k);if(c)c.classList.toggle('sel',!!(SEL&&p.k===SEL.k));const e=document.getElementById('v_'+p.k);if(!e)continue;
+  let html='',isHtml=false;
   if(R1.has(p.k)){   // top row: segment display like the header (unlit segments behind)
-    const n=NCH(p); if(p.fmt&&p.fmt===WAVF){e.classList.add('wav');e.innerHTML=`<span class="gh">${'~'.repeat(n)}</span><span class="ic">${p.fmt(disp(p))}</span>`;continue}
-    const fq=p.k==='mg_freq'||p.k==='v_mg1freq', sync=(p.k==='mg_freq'&&VS.v_mgsync)||(p.k==='v_mg1freq'&&VS.v_mg1sync); const t=sync?DIVS[disp(p)]:R1TXT(p,disp(p)); const nn=fq?4:n;
-    e.innerHTML=`<span class="gh">${'~'.repeat(nn)}</span><span>${t.trim().padStart(nn,' ')}</span>`; continue}
-  if(p.fmt)e.innerHTML=p.fmt(disp(p));else e.textContent=String(disp(p)).padStart(2,' ')}}
+    const n=NCH(p); if(p.fmt&&p.fmt===WAVF){e.classList.add('wav');html=`<span class="gh">${'~'.repeat(n)}</span><span class="ic">${p.fmt(disp(p))}</span>`;isHtml=true}
+    else{const fq=p.k==='mg_freq'||p.k==='v_mg1freq', sync=(p.k==='mg_freq'&&VS.v_mgsync)||(p.k==='v_mg1freq'&&VS.v_mg1sync); const t=sync?DIVS[disp(p)]:R1TXT(p,disp(p)); const nn=fq?4:n;
+    html=`<span class="gh">${'~'.repeat(nn)}</span><span>${t.trim().padStart(nn,' ')}</span>`;isHtml=true}}
+  else if(p.fmt){html=p.fmt(disp(p));isHtml=true}else{html=String(disp(p)).padStart(2,' ')}
+  if(LAST_HTML[p.k]===html)continue;
+  LAST_HTML[p.k]=html;
+  if(isHtml)e.innerHTML=html;else e.textContent=html}}
 function selP(k){SEL=ALL.find(p=>p.k===k);paintP()}
 function step(k,d){const p=ALL.find(q=>q.k===k);SEL=p;let v=Math.min(p.mx,Math.max(p.mn,disp(p)+d));
  if(k in VDEF){VS[k]=v;paintP();post({t:'voice',key:k,p:VS});return}
@@ -224,13 +229,17 @@ if(typeof PRESETS_NATIVE!=='undefined')putFactory(0,PRESETS_NATIVE);
 if(!PURE_V&&typeof PRESETS_NATIVE2!=='undefined')putFactory(1,PRESETS_NATIVE2);
 let CB=0, CS=0, armed='';                                  // current bank / slot, two-step confirmation key
 const firstUser=()=>{for(let b=0;b<26;b++)if(!FAC.has(b)&&BK[b].every(x=>!x))return b;return -1};
-function saveUserSlot(bank,slot){post({t:'save_user_slot',bank,slot,patch:BK[bank][slot]})}
+function saveUserSlot(bank,slot,patch,force=false){post({t:'save_user_slot',bank,slot,patch,force:!!force})}
 function hostUserWriteFailed(){toastMsg('COULD NOT SAVE USER BANK')}
 const patchName=p=>p&&typeof p.name==='string'?p.name:'';
 function setUser(d){   // from Application Support: {"C":[64 slots], ...}; an older flat list goes to the first free bank
  if(Array.isArray(d)){const b=firstUser();if(b>=0)d.slice(0,64).forEach((p,i)=>BK[b][i]=p)}else for(const k in d){const b=LET.indexOf(k);if(k.length===1&&b>=0&&!FAC.has(b)&&Array.isArray(d[k]))d[k].slice(0,64).forEach((p,i)=>BK[b][i]=p)}
-
  drawList()}
+function hostUser(d){for(let b=0;b<26;b++)if(!FAC.has(b))BK[b].fill(null);if(d)setUser(d);else drawList()}
+function hostUserSaved(b,s,user,ledTxt,nameTxt){hostUser(user);CB=b;CS=s;led.textContent=ledTxt||(LET[b]+'-'+NUM(s));pname.textContent=(nameTxt||'').slice(0,16);drawList();toastMsg('SAVED '+LET[b]+'-'+NUM(s))}
+function hostUserDeleted(user){hostUser(user);toastMsg('DELETED')}
+function hostUserBankSaved(b,user){hostUser(user);toastMsg('SAVED BANK '+LET[b]);setBank(b)}
+function hostUserConflict(b,s,user){hostUser(user);CB=b;CS=s;armed='save'+b+'-'+s;toastMsg('CONFLICT IN '+LET[b]+'-'+NUM(s)+' - CLICK AGAIN');drawList()}
 function load(b,s){const pr=BK[b][s];CB=b;CS=s;if(!pr){drawList();return}CUR={...INIT,...pr.p};
  VS={...VDEF,...(PURE_V?{}:pr.v)}; if('v_mg1dco' in VS){VS.v_mg1dco1=VS.v_mg1dco2=VS.v_mg1dco;delete VS.v_mg1dco}FXS={...FXDEF,...(PURE_V?{}:pr.fx)};
  led.textContent=LET[b]+'-'+NUM(s);pname.textContent=patchName(pr).slice(0,16);post({t:'preset',num:NUM(s),p:CUR,voice:VS,fx:FXS,b,s,name:pname.textContent});paintP();drawList()}
@@ -258,21 +267,22 @@ function confirm2(key,msg,go){if(armed===key){armed='';go()}else{armed=key;toast
 function setBank(b){CB=b;const s=BK[b].findIndex(x=>x);if(s>=0)load(b,s);else{CS=0;drawList()}}
 pdn.onclick=()=>step1(-1); pup.onclick=()=>step1(1);
 bankb.onclick=()=>{for(let k=1;k<=26;k++){const b=(CB+k)%26;if(BK[b].some(x=>x)){setBank(b);return}}};
-presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');presb.classList.toggle('on',pdrawer.classList.contains('on'));setb.classList.remove('on')};
+presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');const on=pdrawer.classList.contains('on');presb.classList.toggle('on',on);setb.classList.remove('on');if(on)post({t:'reload_user'})};
 setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
-initb.onclick=()=>{CUR=Object.assign({},INIT);led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'edit',led:'INIT',name:'INIT PROGRAM',p:CUR});if(!PURE_V){VS.v_gain=0;post({t:'voice',key:'v_gain',p:VS})}paintP()};
+initb.onclick=()=>{CUR=Object.assign({},INIT);if(!PURE_V)VS.v_gain=0;led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'init',led:'INIT',name:'INIT PROGRAM',p:CUR,voice:VS});paintP()};
 panicb.onclick=()=>post({t:'panic'});
 psv.onclick=()=>{if(FAC.has(CB)){toastMsg('BANK '+LET[CB]+' IS FACTORY - CHOOSE A USER BANK');return}
- const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16), go=()=>{BK[CB][CS]={num:NUM(CS),name:nm,p:Object.assign({},CUR),v:Object.assign({},VS),fx:Object.assign({},FXS)};
-  led.textContent=LET[CB]+'-'+NUM(CS);pname.textContent=nm;drawList();toastMsg('SAVED '+LET[CB]+'-'+NUM(CS));saveUserSlot(CB,CS)};
- if(BK[CB][CS])confirm2('save'+CB+'-'+CS,'OVERWRITE '+LET[CB]+'-'+NUM(CS),go);else go()};
+ const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16),
+ next={num:NUM(CS),name:nm,p:Object.assign({},CUR),v:Object.assign({},VS),fx:Object.assign({},FXS)},
+ go=force=>saveUserSlot(CB,CS,next,force);
+ if(BK[CB][CS])confirm2('save'+CB+'-'+CS,'OVERWRITE '+LET[CB]+'-'+NUM(CS),()=>go(true));else go(false)};
 pdel.onclick=()=>{if(FAC.has(CB)){toastMsg('FACTORY BANKS CANNOT BE CHANGED');return}if(!BK[CB][CS])return;
- confirm2('del'+CB+'-'+CS,'DELETE '+LET[CB]+'-'+NUM(CS),()=>{BK[CB][CS]=null;drawList();toastMsg('DELETED');saveUserSlot(CB,CS)})};
+ confirm2('del'+CB+'-'+CS,'DELETE '+LET[CB]+'-'+NUM(CS),()=>saveUserSlot(CB,CS,null,true))};
 impb.onclick=()=>{const b=FAC.has(CB)?firstUser():CB;if(b<0){toastMsg('NO FREE BANK');return}
  const go=()=>{impTarget=b;post({t:'import'})};if(BK[b].some(x=>x))confirm2('imp'+b,'REPLACE BANK '+LET[b],go);else go()};
 let impTarget=-1;
-function imported(r){toastMsg(r.msg.toUpperCase());if(!r.progs.length||impTarget<0)return;const b=impTarget;BK[b].fill(null);
- r.progs.slice(0,64).forEach((p,i)=>BK[b][i]=Object.assign(p,{name:(p.name||'').slice(0,16)}));setBank(b);post({t:'save_user_bank',bank:b,patches:BK[b]})}
+function imported(r){toastMsg(r.msg.toUpperCase());if(!r.progs.length||impTarget<0)return;const b=impTarget, nextBank=new Array(64).fill(null);
+ r.progs.slice(0,64).forEach((p,i)=>nextBank[i]=Object.assign({},p,{name:(p.name||'').slice(0,16)}));post({t:'save_user_bank',bank:b,patches:nextBank})}
 volsl.oninput=()=>post({t:'vol',db:+volsl.value});
 function segs(el,f){[...el.children].forEach(d=>d.onclick=()=>{[...el.children].forEach(x=>x.classList.toggle('on',x===d));f(d.dataset.v)})}
 

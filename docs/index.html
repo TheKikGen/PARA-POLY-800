@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PARA/POLY-800 — Poly-800 model plugin</title>
-<meta name="description" content="PARA/POLY-800 and EX model the Korg Poly-800 from hardware measurements. Version 0.0.3 alpha adds DAW automation and a calibrated OTA-C filter.">
+<meta name="description" content="PARA/POLY-800 and EX model the Korg Poly-800 from hardware measurements. Version 0.0.4 alpha (macOS) fixes VST3 note tracking, preset atomicity, MIDI handling and UI/bank sync.">
 <style>
   :root { --bg:#000; --ink:#f2f2f2; --dim:#8a8a8a; --led:#ff2a1a; --green:#27d65f; --teal:#5ff5e8; }
   * { box-sizing:border-box; }
@@ -30,39 +30,32 @@
 </style></head>
 <body><main>
   <h1><span class="p">PARA</span><span class="s">/</span>POLY-800</h1>
-  <div class="sub">POLY-800 MODEL · 0.0.3 ALPHA</div>
+  <div class="sub">POLY-800 MODEL · 0.0.4 ALPHA</div>
   <p>Two software instruments based on measurements of a Korg Poly-800. PARA recreates the shared filter and the original voice architecture. EX adds polyphonic filtering, unison, a second modulator, delay and reverb.</p>
   <nav class="downloads" aria-label="Downloads">
-    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.0.3-alpha/PARA-POLY-800-0.0.3.pkg">macOS installer</a>
-    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.0.3-alpha/PARA-POLY-800-0.0.3-windows-x64.zip">Windows x64 ZIP</a>
+    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.0.4-alpha/PARA-POLY-800-0.0.4.pkg">macOS installer (0.0.4)</a>
+    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.0.3-alpha/PARA-POLY-800-0.0.3-windows-x64.zip">Windows x64 ZIP (0.0.3)</a>
   </nav>
-  <p>macOS 11 or later (Apple silicon and Intel) · AU, CLAP and VST3<br>
-     Windows x64 · CLAP and VST3</p>
+  <p>macOS 11 or later (Apple silicon and Intel) · AU, CLAP and VST3 (0.0.4 alpha)<br>
+     Windows x64 · CLAP and VST3 (0.0.3 alpha — Windows build will be updated in the next release)</p>
   <p><a href="https://github.com/mtzvfilm/PARA-POLY-800/blob/main/docs/INSTALL.md">Installation guide</a> ·
-     <a href="https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.3-alpha">Release notes</a> ·
+     <a href="https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.4-alpha">Release notes</a> ·
      <a href="#known-bugs">Known bugs</a> ·
      <a href="https://github.com/mtzvfilm/PARA-POLY-800">Source code</a></p>
 
-  <h2 id="known-bugs">KNOWN BUGS <small>0.0.3 ALPHA</small></h2>
-  <p>These issues are open in the current release. Unless stated otherwise, findings apply to PARA and EX.</p>
+  <h2 id="known-bugs">KNOWN BUGS <small>0.0.4 ALPHA (MACOS) / 0.0.3 ALPHA (WINDOWS)</small></h2>
+  <p>All 0.0.3 alpha issues previously listed here are resolved in <b>macOS 0.0.4 alpha</b>. Prebuilt <b>Windows x64 binaries remain at 0.0.3 alpha</b> until the next release (building 0.0.4 from source on Windows is unaffected):</p>
   <ul>
-    <li><b>VST3 audio processing:</b> the adapter retains active-note entries after notes end. A test of 10,000 sequential notes showed growing memory use and allocations on the audio thread, with increasing note processing work.</li>
-    <li><b>Preset changes:</b> under concurrent preset changes, the audio engine can briefly combine parameters from two presets. This was reproduced in a two-thread stress test.</li>
-    <li><b>AU and VST3 audio interruptions:</b> code review identified lock contention paths that can produce a silent AU block or delay VST3 processing. Their frequency in DAWs has not been measured.</li>
-    <li><b>MIDI channels:</b> releasing a note on one channel can stop the same note still held on another channel.</li>
-    <li><b>All Sound Off:</b> MIDI CC120 can leave a release tail audible.</li>
-    <li><b>Opening the panel:</b> opening a fresh instance's panel for the first time can load factory preset A-11 and change the initial sound.</li>
-    <li><b>Preset identity:</b> after saving a sound to a new slot, the project state can retain the previous preset name and slot.</li>
-    <li><b>Multiple instances:</b> a stale panel can overwrite a preset saved by another instance without an overwrite confirmation.</li>
-    <li><b>Failed preset save:</b> the panel displays an error but can continue to show the unsaved patch in its bank.</li>
-    <li><b>EX MG Sync:</b> tempos of exactly 20 and 400 BPM are ignored in the tested engine path. Transport phase correction was not covered by that test.</li>
+    <li><b>Windows x64 (0.0.3 alpha binary only):</b> VST3 <code>_activeNotes</code> accumulation on long sessions, non-atomic preset switching, cross-channel Note Off, CC120 release tails, <code>A-11</code> override on initial panel open, multi-instance save conflicts / stale bank state on failed writes, preset identity updates, and exact 20/400 BPM MG Sync boundaries remain as in 0.0.3 until the next Windows build.</li>
+    <li><b>macOS 0.0.4 alpha installer:</b> distributed unsigned with ad-hoc signed plug-in bundles (follow Apple Support's <i>Privacy &amp; Security → Open Anyway</i> step on first install).</li>
   </ul>
 
-  <h2>NEW IN 0.0.3</h2>
+  <h2>NEW IN 0.0.4 <small>MACOS BINARY RELEASE</small></h2>
   <ul>
-    <li><b>DAW automation</b> for 49 parameters in PARA and 80 in EX, including master tuning and volume. CLAP reports 32 samples of latency.</li>
-    <li><b>Calibrated OTA-C filter</b> with four stages, resonance feedback and mild level-dependent behaviour. The latest 96 kHz sweep guided the tuning around cutoff 72 at high resonance.</li>
-    <li><b>Playback and preset fixes</b> for short notes, unison width changes, concurrent preset edits, and smoother delay and reverb transitions.</li>
+    <li><b>VST3 &amp; CLAP note-end tracking:</b> emits <code>CLAP_EVENT_NOTE_END</code> from a non-allocating audio-thread queue when notes finish release, retrigger, choke, CC 120 or reset, preventing VST3 active-note retention.</li>
+    <li><b>Atomic preset &amp; host/UI parameter separation:</b> lock-free triple-buffered <code>ControlSnapshot</code> prevents mixed preset state and lock contention on the audio callback.</li>
+    <li><b>MIDI, DSP &amp; import fixes:</b> 16-channel held-note tracking, immediate CC 120 All Sound Off vs CC 123 release tail, <code>Dco::reset()</code> bend/mod clearing, inclusive 20–400 BPM <code>setTempo</code>, Unison split state preservation, 44.1/48 kHz <code>C.rlp</code> prewarp parity (96 kHz unchanged), FX sample-rate/range checks, and <code>kbd_track = 3 → 0</code> Mk I import normalization.</li>
+    <li><b>Panel sync &amp; user banks:</b> ~33 ms UI automation throttling + DOM cell caching, preserved initial <code>INIT</code> sound on panel open, locked <code>user_presets.json</code> reads on open/Presets drawer, cross-instance overwrite conflict detection, non-optimistic bank updates, <code>state_dirty</code> preset identity, and versioned Obj-C view classes (<code>0_0_4</code>).</li>
   </ul>
   <img class="shot" src="media/para-poly-800.png" alt="PARA/POLY-800 panel">
   <div class="cap">PARA/POLY-800 — ORIGINAL VOICE ARCHITECTURE</div>

@@ -5,13 +5,18 @@
 #import <WebKit/WebKit.h>
 #include "gui.h"
 
-// Distinct Obj-C class names per plugin variant so PARA-POLY-800 and PARA-POLY-800EX never collide in the same DAW process.
+// Distinct Obj-C class names per plugin variant and version so PARA-POLY-800 and PARA-POLY-800EX never collide in the same DAW process.
+#ifndef PARA_VERSION_ID
+#define PARA_VERSION_ID 0_0_4
+#endif
+#define PP_CAT2(a, b) a##_##b
+#define PP_CAT(a, b) PP_CAT2(a, b)
 #if PARA_PURE
-#define PP_WEBVIEW_CLASS PP800PureWebView
-#define PP_BRIDGE_CLASS PP800PureBridge
+#define PP_WEBVIEW_CLASS PP_CAT(PP800PureWebView, PARA_VERSION_ID)
+#define PP_BRIDGE_CLASS PP_CAT(PP800PureBridge, PARA_VERSION_ID)
 #else
-#define PP_WEBVIEW_CLASS PP800ExWebView
-#define PP_BRIDGE_CLASS PP800ExBridge
+#define PP_WEBVIEW_CLASS PP_CAT(PP800ExWebView, PARA_VERSION_ID)
+#define PP_BRIDGE_CLASS PP_CAT(PP800ExBridge, PARA_VERSION_ID)
 #endif
 
 static inline bool is_panel_arrow_key(NSEvent* e) {

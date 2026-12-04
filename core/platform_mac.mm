@@ -10,8 +10,11 @@
 namespace para::platform {
 
 std::string user_dir(const std::string& app) {
-    NSString* d = [[NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
-        stringByAppendingPathComponent:[NSString stringWithUTF8String:app.c_str()]];
+    NSString* base = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
+    NSString* leaf = [NSString stringWithUTF8String:app.c_str()];
+    if (!base || !leaf) return "";
+    NSString* d = [base stringByAppendingPathComponent:leaf];
+    if (!d) return "";
     [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
     return d.UTF8String ?: "";
 }
