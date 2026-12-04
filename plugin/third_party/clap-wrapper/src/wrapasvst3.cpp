@@ -23,6 +23,7 @@
 #include "detail/vst3/parameter.h"
 #include "detail/vst3/channelmap.h"
 #include "detail/clap/fsutil.h"
+#include <cmath>
 #include <cstring>
 #include <locale>
 #include <sstream>
@@ -449,17 +450,43 @@ tresult PLUGIN_API ClapAsVst3::setupProcessing(Vst::ProcessSetup &newSetup)
   // [main-thread] -- must not run while the Linux helper thread is inside this
   // plug-in's idle. \see _mainThreadLock
   std::lock_guard<std::recursive_mutex> mainThreadGuard(_mainThreadLock);
+  if (!_plugin)
+  {
+    return kResultFalse;
+  }
   if (newSetup.symbolicSampleSize != Vst::kSample32)
   {
     return kResultFalse;
   }
-  if (_plugin->_ext._render)
+  if (!std::isfinite(newSetup.sampleRate) || newSetup.sampleRate <= 0.0 ||
+      newSetup.maxSamplesPerBlock <= 0)
   {
-    if (_plugin->_ext._render->has_hard_realtime_requirement(_plugin->_plugin) &&
-        newSetup.processMode != Vst::kRealtime)
+    return kResultFalse;
+  }
+  if (_plugin->_ext._render &&
+      _plugin->_ext._render->has_hard_realtime_requirement(_plugin->_plugin) &&
+      newSetup.processMode != Vst::kRealtime)
+  {
+    return kResultFalse;
+  }
+
+  const auto savedSetup = _plugin->audioSetup();
+  const auto minSampleFrames = (newSetup.maxSamplesPerBlock >= 32) ? 32 : 1;
+  _plugin->setSampleRate(newSetup.sampleRate);
+  _plugin->setBlockSizes(minSampleFrames, newSetup.maxSamplesPerBlock);
+  if (!_active)
+  {
+    // Probe CLAP activate() so setupProcessing and setActive() agree on supported rates/block sizes.
+    if (!_plugin->activate())
     {
+      _plugin->restoreAudioSetup(savedSetup);
       return kResultFalse;
     }
+    _plugin->deactivate();
+  }
+
+  if (_plugin->_ext._render)
+  {
     clap_plugin_render_mode new_render_mode = CLAP_RENDER_REALTIME;
     if (newSetup.processMode == Vst::kOffline)
     {
@@ -469,35 +496,6 @@ tresult PLUGIN_API ClapAsVst3::setupProcessing(Vst::ProcessSetup &newSetup)
 
     _plugin->_ext._render->set(_plugin->_plugin, new_render_mode);
   }
-  _plugin->setSampleRate(newSetup.sampleRate);
-
-  // maxSamplesPerBlock is a MAXIMUM, not a fixed block size, so it cannot be
-  // the minimum as well. VST3 lets a host call process() with any
-  // numSamples up to that bound, and hosts do: Cubase/Nuendo declare the
-  // ASIO-Guard block here and then render monitored tracks on the much
-  // smaller realtime block, and anticipative-FX schemes elsewhere do the
-  // same. ProcessAdapter::process() passes numSamples straight through as
-  // clap_process.frames_count.
-  //
-  // Declaring min == max told every wrapped plugin the opposite, and CLAP
-  // plugins are entitled to believe it: min_frames_count == max_frames_count
-  // is the contract's way of saying "every call carries exactly this many
-  // frames", which is what a plugin with a fixed internal render quantum
-  // uses to skip its input FIFO and run with zero added latency. Such a
-  // plugin then renders a whole quantum for a call that carries less than
-  // one, reading and writing past both the input and the output buffers the
-  // host owns. Reported as a wrapped guitar-amp plugin sounding wrong at 32
-  // and 64 sample buffers while 128 and 256 were fine -- those two happened
-  // to be whole multiples of its quantum.
-  //
-  // The load-bearing half is that min != max. VST3 states no minimum at all,
-  // so 32 is a practical floor rather than a guaranteed one: it is the
-  // smallest block hosts actually render, audio device buffers bottoming out
-  // there, and the AUv2 wrapper makes the same kind of call with 16. Clamped,
-  // because a declared minimum above the maximum would be a worse claim than
-  // the one being fixed.
-  const auto minSampleFrames = (newSetup.maxSamplesPerBlock >= 32) ? 32 : 1;
-  _plugin->setBlockSizes(minSampleFrames, newSetup.maxSamplesPerBlock);
 
   _largestBlocksize = newSetup.maxSamplesPerBlock;
 

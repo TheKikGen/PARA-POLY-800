@@ -215,6 +215,14 @@ class Plugin
     return _audioSetup.sampleRate;
   }
   void setBlockSizes(uint32_t minFrames, uint32_t maxFrames);
+  AudioSetup audioSetup() const
+  {
+    return _audioSetup;
+  }
+  void restoreAudioSetup(const AudioSetup &setup)
+  {
+    _audioSetup = setup;
+  }
 
   bool load(const clap_istream_t *stream) const;
   bool save(const clap_ostream_t *stream) const;
