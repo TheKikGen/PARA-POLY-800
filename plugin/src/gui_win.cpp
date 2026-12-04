@@ -12,9 +12,11 @@
 #include <shlobj.h>
 #include <wrl.h>
 #include <WebView2.h>
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 #include <vector>
 #include "gui.h"
@@ -47,9 +49,11 @@ static std::string utf8(const wchar_t* w) {
     std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w, len, s.data(), n, nullptr, nullptr); return s;
 }
 
-// JavaScript calls from any thread (the core calls js() from the audio thread too) go through this queue
-// and are run on the UI thread when the window gets WM_P8_JS
-struct JsQueue { std::mutex m; std::vector<std::string> q; HWND hwnd = nullptr; };
+// JavaScript calls from any thread go through this bounded queue
+// and are run on the UI thread when the window gets WM_P8_JS.
+static constexpr size_t MaxJsQueueSize = 256;
+static constexpr size_t MaxInboxSize = 256;
+struct JsQueue { std::mutex m; std::vector<std::string> q; HWND hwnd = nullptr; bool posted = false; };
 
 struct View {
     para::Core* core = nullptr;
@@ -59,7 +63,8 @@ struct View {
     ComPtr<ICoreWebView2> wv;
     uint32_t w = 1280, h = 784;
     bool visible = true;
-    std::vector<std::string> inbox;             // panel messages (UI thread only)
+    bool inboxPosted = false;
+    std::vector<std::string> inbox;             // bounded panel messages (UI thread only)
     std::shared_ptr<std::atomic<bool>> alive;   // async WebView2 callbacks check it after destroy()
 };
 
@@ -72,14 +77,22 @@ static HINSTANCE module_instance() {
 }
 
 static void run_js(View* v) {
-    const auto alive = v->alive;
-    std::vector<std::string> q;
-    { std::lock_guard<std::mutex> l(v->jq->m); q.swap(v->jq->q); }
-    if (!v->wv) return;   // the panel is not loaded yet: it asks for the whole state ('ready') once it is
-    for (auto& s : q) {
-        if (!alive->load(std::memory_order_acquire) || !v->wv) break;
-        v->wv->ExecuteScript(wide(s).c_str(), nullptr);
-    }
+    try {
+        const auto alive = v->alive;
+        std::vector<std::string> q;
+        {
+            std::lock_guard<std::mutex> l(v->jq->m);
+            v->jq->posted = false;
+            q.swap(v->jq->q);
+        }
+        auto wv = v->wv;
+        if (!wv) return;   // the panel is not loaded yet: it asks for the whole state ('ready') once it is
+        for (auto& s : q) {
+            if (!alive->load(std::memory_order_acquire)) break;
+            const std::wstring ws = wide(s);
+            if (!ws.empty() || s.empty()) wv->ExecuteScript(ws.c_str(), nullptr);
+        }
+    } catch (...) {}
 }
 
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -88,13 +101,17 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_P8_JS: if (v) run_js(v); return 0;
     case WM_P8_MSG:
         if (v) {
-            const auto alive = v->alive;
-            std::vector<std::string> q;
-            q.swap(v->inbox);
-            for (auto& m : q) {
-                if (!alive->load(std::memory_order_acquire) || !v->core) break;
-                v->core->handle_json(m);
-            }
+            try {
+                const auto alive = v->alive;
+                para::Core* core = v->core;
+                v->inboxPosted = false;
+                std::vector<std::string> q;
+                q.swap(v->inbox);
+                for (auto& m : q) {
+                    if (!alive->load(std::memory_order_acquire) || !core) break;
+                    try { core->handle_json(m); } catch (...) {}
+                }
+            } catch (...) {}
         }
         return 0;
     case WM_SIZE:
@@ -144,12 +161,18 @@ static void start_webview(View* v) {
                     EventRegistrationToken tok;
                     v->wv->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                         [v, alive](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
-                            if (!*alive) return S_OK;
-                            LPWSTR j = nullptr;
-                            if (SUCCEEDED(a->get_WebMessageAsJson(&j)) && j) {
-                                v->inbox.push_back(utf8(j)); CoTaskMemFree(j);
-                                if (v->inbox.size() == 1) PostMessageW(v->hwnd, WM_P8_MSG, 0, 0);   // no modal dialog inside the WebView2 event
-                            }
+                            try {
+                                if (!*alive || !a) return S_OK;
+                                LPWSTR j = nullptr;
+                                if (SUCCEEDED(a->get_WebMessageAsJson(&j)) && j) {
+                                    std::string msg = utf8(j);
+                                    CoTaskMemFree(j);
+                                    if (v->inbox.size() >= MaxInboxSize) v->inbox.erase(v->inbox.begin());
+                                    v->inbox.push_back(std::move(msg));
+                                    if (!v->inboxPosted && v->hwnd && PostMessageW(v->hwnd, WM_P8_MSG, 0, 0))
+                                        v->inboxPosted = true;   // no modal dialog inside the WebView2 event
+                                }
+                            } catch (...) {}
                             return S_OK;
                         }).Get(), &tok);
                     RECT rc; GetClientRect(v->hwnd, &rc); v->ctl->put_Bounds(rc); v->ctl->put_IsVisible(v->visible ? TRUE : FALSE);
@@ -169,33 +192,58 @@ static void start_webview(View* v) {
 }
 
 View* create(para::Core* core, const std::string&, uint32_t w, uint32_t h) {
-    View* v = new View(); v->core = core; v->w = w; v->h = h;
-    v->jq = std::make_shared<JsQueue>(); v->alive = std::make_shared<std::atomic<bool>>(true);
-    auto jq = v->jq;
-    core->js = [jq](const std::string& s) {
-        std::lock_guard<std::mutex> l(jq->m);
-        if (!jq->hwnd) return;
-        bool first = jq->q.empty(); jq->q.push_back(s);
-        if (first) PostMessageW(jq->hwnd, WM_P8_JS, 0, 0);
-    };
-    return v;
+    if (!core) return nullptr;
+    View* v = nullptr;
+    try {
+        v = new View();
+        v->core = core; v->w = w; v->h = h;
+        v->jq = std::make_shared<JsQueue>();
+        v->alive = std::make_shared<std::atomic<bool>>(true);
+        auto jq = v->jq;
+        core->js = [jq](const std::string& s) {
+            try {
+                std::lock_guard<std::mutex> l(jq->m);
+                if (!jq->hwnd) return;
+                if (s.rfind("hostParams(", 0) == 0 && !jq->q.empty() && jq->q.back().rfind("hostParams(", 0) == 0) {
+                    jq->q.back() = s;
+                } else {
+                    if (jq->q.size() >= MaxJsQueueSize) {
+                        auto it = std::find_if(jq->q.begin(), jq->q.end(), [](const std::string& entry) {
+                            return entry.rfind("hostParams(", 0) == 0;
+                        });
+                        jq->q.erase(it != jq->q.end() ? it : jq->q.begin());
+                    }
+                    jq->q.push_back(s);
+                }
+                if (!jq->posted && PostMessageW(jq->hwnd, WM_P8_JS, 0, 0)) jq->posted = true;
+            } catch (...) {}
+        };
+        return v;
+    } catch (...) {
+        delete v;
+        return nullptr;
+    }
 }
 bool set_parent(View* v, const clap_window_t* win) {
     if (!v || !win || (win->api && strcmp(win->api, CLAP_WINDOW_API_WIN32)) || !win->win32 || !register_class()) return false;
-    if (v->hwnd) {
-        SetParent(v->hwnd, (HWND)win->win32);
-        SetWindowPos(v->hwnd, nullptr, 0, 0, (int)v->w, (int)v->h, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
-        if (v->ctl) v->ctl->NotifyParentWindowPositionChanged();
+    try {
+        if (v->hwnd) {
+            SetParent(v->hwnd, (HWND)win->win32);
+            SetWindowPos(v->hwnd, nullptr, 0, 0, (int)v->w, (int)v->h, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+            if (v->ctl) v->ctl->NotifyParentWindowPositionChanged();
+            return true;
+        }
+        const DWORD style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | (v->visible ? WS_VISIBLE : 0);
+        v->hwnd = CreateWindowExW(0, CLASS_NAME, L"PARA/POLY-800", style,
+                                  0, 0, (int)v->w, (int)v->h, (HWND)win->win32, nullptr, module_instance(), nullptr);
+        if (!v->hwnd) return false;
+        SetWindowLongPtrW(v->hwnd, GWLP_USERDATA, (LONG_PTR)v);
+        { std::lock_guard<std::mutex> l(v->jq->m); v->jq->hwnd = v->hwnd; v->jq->posted = false; }
+        start_webview(v);
         return true;
+    } catch (...) {
+        return false;
     }
-    const DWORD style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | (v->visible ? WS_VISIBLE : 0);
-    v->hwnd = CreateWindowExW(0, CLASS_NAME, L"PARA/POLY-800", style,
-                              0, 0, (int)v->w, (int)v->h, (HWND)win->win32, nullptr, module_instance(), nullptr);
-    if (!v->hwnd) return false;
-    SetWindowLongPtrW(v->hwnd, GWLP_USERDATA, (LONG_PTR)v);
-    { std::lock_guard<std::mutex> l(v->jq->m); v->jq->hwnd = v->hwnd; }
-    start_webview(v);
-    return true;
 }
 void set_size(View* v, uint32_t w, uint32_t h) {
     if (!v) return; v->w = w; v->h = h;
@@ -210,7 +258,14 @@ void destroy(View* v) {
     if (!v) return;
     *v->alive = false;
     if (v->core) v->core->js = nullptr;
-    { std::lock_guard<std::mutex> l(v->jq->m); v->jq->hwnd = nullptr; v->jq->q.clear(); }
+    {
+        std::lock_guard<std::mutex> l(v->jq->m);
+        v->jq->hwnd = nullptr;
+        v->jq->posted = false;
+        v->jq->q.clear();
+    }
+    v->inbox.clear();
+    v->inboxPosted = false;
     if (v->ctl) v->ctl->Close();
     v->wv.Reset(); v->ctl.Reset();
     if (v->hwnd) { SetWindowLongPtrW(v->hwnd, GWLP_USERDATA, 0); DestroyWindow(v->hwnd); }

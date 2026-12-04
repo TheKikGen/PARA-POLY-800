@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <new>
 #include <string>
 #include "../../core/para_core.h"
 #include "../../core/p8_import.h"
@@ -50,7 +51,13 @@ struct ParaPlugin {
     paragui::View* view = nullptr;
     uint32_t w = 1280, h = 1280 * STAGE_H / 1600;
 };
-static ParaPlugin* P(const clap_plugin_t* p) { return (ParaPlugin*)p->plugin_data; }
+static ParaPlugin* P(const clap_plugin_t* p) noexcept {
+    return p ? static_cast<ParaPlugin*>(p->plugin_data) : nullptr;
+}
+static para::Core* core_of(const clap_plugin_t* p) noexcept {
+    ParaPlugin* pl = P(p);
+    return pl ? pl->core : nullptr;
+}
 
 static const char* FEATURES[] = {CLAP_PLUGIN_FEATURE_INSTRUMENT, CLAP_PLUGIN_FEATURE_SYNTHESIZER, CLAP_PLUGIN_FEATURE_STEREO, nullptr};
 static const clap_plugin_descriptor_t DESC = {CLAP_VERSION, PARA_ID, PARA_NAME, "mtzvfilm", "https://instagram.com/mtzv_film", "", "",
@@ -74,45 +81,69 @@ static const clap_plugin_note_ports_t NOTE_PORTS = {np_count, np_get};
 
 // ---------------------------------------------------------------- state
 static bool st_save(const clap_plugin_t* p, const clap_ostream_t* s) {
-    if (!s || !s->write) return false;
-    std::string d = P(p)->core->get_state();
-    if (d.size() > p8imp::MaxStateBytes) return false;
-    const uint8_t* b = (const uint8_t*)d.data(); int64_t left = (int64_t)d.size();
-    while (left > 0) { int64_t k = s->write(s, b, (uint64_t)left); if (k <= 0 || k > left) return false; b += k; left -= k; }
-    return true;
+    para::Core* core = core_of(p);
+    if (!core || !s || !s->write) return false;
+    try {
+        std::string d = core->get_state();
+        if (d.size() > p8imp::MaxStateBytes) return false;
+        const uint8_t* b = (const uint8_t*)d.data(); int64_t left = (int64_t)d.size();
+        while (left > 0) { int64_t k = s->write(s, b, (uint64_t)left); if (k <= 0 || k > left) return false; b += k; left -= k; }
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 static bool st_load(const clap_plugin_t* p, const clap_istream_t* s) {
-    if (!s || !s->read) return false;
-    std::string d; char buf[4096];
-    for (;;) {
-        const int64_t count = s->read(s, buf, sizeof buf);
-        if (count < 0 || count > (int64_t)sizeof buf || (size_t)count > p8imp::MaxStateBytes - d.size()) return false;
-        if (!count) break;
-        d.append(buf, (size_t)count);
+    ParaPlugin* pl = P(p);
+    if (!pl || !pl->core || !s || !s->read) return false;
+    try {
+        std::string d; char buf[4096];
+        for (;;) {
+            const int64_t count = s->read(s, buf, sizeof buf);
+            if (count < 0 || count > (int64_t)sizeof buf || (size_t)count > p8imp::MaxStateBytes - d.size()) return false;
+            if (!count) break;
+            d.append(buf, (size_t)count);
+        }
+        if (!pl->core->set_state(d)) return false;
+        if (pl->hostParams && pl->hostParams->rescan) pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
+        return true;
+    } catch (...) {
+        return false;
     }
-    auto* pl = P(p);
-    if (!pl->core->set_state(d)) return false;
-    if (pl->hostParams) pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
-    return true;
 }
 static const clap_plugin_state_t STATE = {st_save, st_load};
 
 // ---------------------------------------------------------------- GUI
-static bool gui_supported(const clap_plugin_t*, const char* api, bool floating) { return !floating && api && !strcmp(api, paragui::window_api()); }
+static bool gui_supported(const clap_plugin_t*, const char* api, bool floating) {
+    return !floating && api && !strcmp(api, paragui::window_api());
+}
 static bool gui_preferred(const clap_plugin_t*, const char** api, bool* floating) {
     if (!api || !floating) return false;
     *api = paragui::window_api(); *floating = false; return true;
 }
 static bool gui_create(const clap_plugin_t* p, const char* api, bool floating) {
-    if (floating || !api || strcmp(api, paragui::window_api())) return false;
-    ParaPlugin* pl = P(p); if (pl->view) return true;
-    pl->view = paragui::create(pl->core, resources_dir(), pl->w, pl->h); return pl->view != nullptr;
+    ParaPlugin* pl = P(p);
+    if (!pl || !pl->core || floating || !api || strcmp(api, paragui::window_api())) return false;
+    if (pl->view) return true;
+    try {
+        pl->view = paragui::create(pl->core, resources_dir(), pl->w, pl->h);
+        return pl->view != nullptr;
+    } catch (...) {
+        pl->view = nullptr;
+        return false;
+    }
 }
-static void gui_destroy(const clap_plugin_t* p) { ParaPlugin* pl = P(p); paragui::destroy(pl->view); pl->view = nullptr; }
+static void gui_destroy(const clap_plugin_t* p) {
+    ParaPlugin* pl = P(p);
+    if (!pl) return;
+    try { paragui::destroy(pl->view); } catch (...) {}
+    pl->view = nullptr;
+}
 static bool gui_set_scale(const clap_plugin_t*, double) { return false; }
 static bool gui_get_size(const clap_plugin_t* p, uint32_t* w, uint32_t* h) {
-    if (!w || !h) return false;
-    *w = P(p)->w; *h = P(p)->h; return true;
+    const ParaPlugin* pl = P(p);
+    if (!pl || !w || !h) return false;
+    *w = pl->w; *h = pl->h; return true;
 }
 static bool gui_can_resize(const clap_plugin_t*) { return true; }
 static bool gui_get_resize_hints(const clap_plugin_t*, clap_gui_resize_hints_t* r) {
@@ -120,22 +151,44 @@ static bool gui_get_resize_hints(const clap_plugin_t*, clap_gui_resize_hints_t* 
     r->can_resize_horizontally = r->can_resize_vertically = true; r->preserve_aspect_ratio = true; r->aspect_ratio_width = 1600; r->aspect_ratio_height = STAGE_H; return true;
 }
 static bool gui_adjust_size(const clap_plugin_t* p, uint32_t* w, uint32_t* h) {
-    if (!w || !h) return false;
-    const auto* pl = P(p);
-    if (*w == pl->w && *h != pl->h) *w = (uint32_t)std::lround(*h * 1600.0 / (double)STAGE_H);
-    if (*w < 800) *w = 800;
-    *h = (uint32_t)std::lround(*w * (double)STAGE_H / 1600.0);
+    const ParaPlugin* pl = P(p);
+    if (!pl || !w || !h) return false;
+    uint32_t width = *w, height = *h;
+    if (width == pl->w && height != pl->h) {
+        const double scaled = std::round(std::clamp((double)height, 1.0, 16384.0) * 1600.0 / (double)STAGE_H);
+        width = (uint32_t)std::lround(scaled);
+    }
+    width = std::clamp<uint32_t>(width, 800u, 16384u);
+    *w = width;
+    *h = (uint32_t)std::lround((double)width * (double)STAGE_H / 1600.0);
     return true;
 }
 static bool gui_set_size(const clap_plugin_t* p, uint32_t w, uint32_t h) {
-    if (w == 0 || h == 0) return false;
-    ParaPlugin* pl = P(p); pl->w = w; pl->h = h; paragui::set_size(pl->view, w, h); return true;
+    ParaPlugin* pl = P(p);
+    if (!pl || w == 0 || h == 0) return false;
+    pl->w = w; pl->h = h;
+    try { paragui::set_size(pl->view, w, h); } catch (...) {}
+    return true;
 }
-static bool gui_set_parent(const clap_plugin_t* p, const clap_window_t* win) { return paragui::set_parent(P(p)->view, win); }
+static bool gui_set_parent(const clap_plugin_t* p, const clap_window_t* win) {
+    ParaPlugin* pl = P(p);
+    if (!pl) return false;
+    try { return paragui::set_parent(pl->view, win); } catch (...) { return false; }
+}
 static bool gui_set_transient(const clap_plugin_t*, const clap_window_t*) { return false; }
 static void gui_suggest_title(const clap_plugin_t*, const char*) {}
-static bool gui_show(const clap_plugin_t* p) { if (!P(p)->view) return false; paragui::set_visible(P(p)->view, true); return true; }
-static bool gui_hide(const clap_plugin_t* p) { if (!P(p)->view) return false; paragui::set_visible(P(p)->view, false); return true; }
+static bool gui_show(const clap_plugin_t* p) {
+    ParaPlugin* pl = P(p);
+    if (!pl || !pl->view) return false;
+    try { paragui::set_visible(pl->view, true); } catch (...) { return false; }
+    return true;
+}
+static bool gui_hide(const clap_plugin_t* p) {
+    ParaPlugin* pl = P(p);
+    if (!pl || !pl->view) return false;
+    try { paragui::set_visible(pl->view, false); } catch (...) { return false; }
+    return true;
+}
 static const clap_plugin_gui_t GUI = {gui_supported, gui_preferred, gui_create, gui_destroy, gui_set_scale, gui_get_size, gui_can_resize,
                                       gui_get_resize_hints, gui_adjust_size, gui_set_size, gui_set_parent, gui_set_transient, gui_suggest_title, gui_show, gui_hide};
 
@@ -145,9 +198,12 @@ static void request_main(ParaPlugin* pl, unsigned update) {
     if (!pl->mainUpdates.fetch_or(update, std::memory_order_acq_rel))
         pl->host->request_callback(pl->host);
 }
-static uint32_t param_count(const clap_plugin_t* p) { return P(p)->core->parameter_count(); }
+static uint32_t param_count(const clap_plugin_t* p) {
+    const para::Core* core = core_of(p);
+    return core ? core->parameter_count() : (PARA_PURE ? para::PureParameterCount : para::ParameterCount);
+}
 static bool param_info(const clap_plugin_t* p, uint32_t index, clap_param_info_t* info) {
-    if (!info || index >= param_count(p)) return false;
+    if (!p || !info || index >= param_count(p)) return false;
     const auto& param = para::Parameters[index];
     *info = {};
     info->id = param.id;
@@ -162,8 +218,8 @@ static bool param_info(const clap_plugin_t* p, uint32_t index, clap_param_info_t
     return true;
 }
 static bool param_value(const clap_plugin_t* p, clap_id id, double* value) {
-    if (!value) return false;
-    const auto* core = P(p)->core;
+    const para::Core* core = core_of(p);
+    if (!core || !value) return false;
     const int index = core->parameter_index(id);
     if (index < 0) return false;
     *value = core->parameter_value(index);
@@ -173,7 +229,9 @@ static const char* param_unit(const para::Parameter& param) {
     return param.group == para::ParameterGroup::Tune ? " Hz" : param.scale > 1 ? " dB" : "";
 }
 static bool param_to_text(const clap_plugin_t* p, clap_id id, double value, char* out, uint32_t size) {
-    const int index = P(p)->core->parameter_index(id);
+    const para::Core* core = core_of(p);
+    if (!core) return false;
+    const int index = core->parameter_index(id);
     if (index < 0 || !std::isfinite(value) || !out || !size) return false;
     const auto& param = para::Parameters[index];
     const int units = param.units(value);
@@ -191,28 +249,34 @@ static bool param_to_text(const clap_plugin_t* p, clap_id id, double value, char
     return written >= 0 && (uint32_t)written < size;
 }
 static bool param_from_text(const clap_plugin_t* p, clap_id id, const char* text, double* value) {
-    const int index = P(p)->core->parameter_index(id);
-    if (index < 0 || !text || !value) return false;
-    const auto& param = para::Parameters[index];
-    if (param.labels)
-        for (int i = param.min; i <= param.max; ++i)
-            if (!std::strcmp(text, param.labels[i - param.min])) { *value = param.plain(i); return true; }
-    const char* s = text;
-    while (*s == ' ' || *s == '\t') ++s;
-    const bool plus = *s == '+';
-    if (plus) ++s;
-    const size_t avail = std::strlen(s);
-    size_t len = 0;
-    double v = 0;
-    if (!para::detail::scan_json_number(s, avail, len) || !para::detail::parse_json_double(s, len, v)) return false;
-    const char* end = s + len;
-    const char* unit = param_unit(param);
-    const char* trimmedUnit = unit;
-    while (*trimmedUnit == ' ') ++trimmedUnit;
-    if (*end && std::strcmp(end, unit) && (*trimmedUnit == '\0' || std::strcmp(end, trimmedUnit))) return false;
-    if (!std::isfinite(v) || v < param.plain(param.min) || v > param.plain(param.max)) return false;
-    *value = param.plain(param.units(v));
-    return true;
+    const para::Core* core = core_of(p);
+    if (!core) return false;
+    try {
+        const int index = core->parameter_index(id);
+        if (index < 0 || !text || !value) return false;
+        const auto& param = para::Parameters[index];
+        if (param.labels)
+            for (int i = param.min; i <= param.max; ++i)
+                if (!std::strcmp(text, param.labels[i - param.min])) { *value = param.plain(i); return true; }
+        const char* s = text;
+        while (*s == ' ' || *s == '\t') ++s;
+        const bool plus = *s == '+';
+        if (plus) ++s;
+        const size_t avail = std::strlen(s);
+        size_t len = 0;
+        double v = 0;
+        if (!para::detail::scan_json_number(s, avail, len) || !para::detail::parse_json_double(s, len, v)) return false;
+        const char* end = s + len;
+        const char* unit = param_unit(param);
+        const char* trimmedUnit = unit;
+        while (*trimmedUnit == ' ') ++trimmedUnit;
+        if (*end && std::strcmp(end, unit) && (*trimmedUnit == '\0' || std::strcmp(end, trimmedUnit))) return false;
+        if (!std::isfinite(v) || v < param.plain(param.min) || v > param.plain(param.max)) return false;
+        *value = param.plain(param.units(v));
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 static void receive_param(ParaPlugin* pl, const clap_event_param_value_t& event, bool immediateUi) {
     if (event.note_id != -1 || event.port_index != -1 || event.channel != -1 || event.key != -1) return;
@@ -280,17 +344,20 @@ static void send_panel_changes(ParaPlugin* pl, const clap_output_events_t* out) 
 }
 static void param_flush(const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t* out) {
     auto* pl = P(p);
-    send_panel_changes(pl, out);
-    if (in) {
-        const uint32_t count = in->size(in);
-        for (uint32_t i = 0; i < count; ++i) {
-            const auto* e = in->get(in, i);
-            if (e && e->size >= sizeof(clap_event_param_value_t) &&
-                e->space_id == CLAP_CORE_EVENT_SPACE_ID && e->type == CLAP_EVENT_PARAM_VALUE)
-                receive_param(pl, *(const clap_event_param_value_t*)e, true);
+    if (!pl || !pl->core) return;
+    try {
+        send_panel_changes(pl, out);
+        if (in && in->size && in->get) {
+            const uint32_t count = in->size(in);
+            for (uint32_t i = 0; i < count; ++i) {
+                const auto* e = in->get(in, i);
+                if (e && e->size >= sizeof(clap_event_param_value_t) &&
+                    e->space_id == CLAP_CORE_EVENT_SPACE_ID && e->type == CLAP_EVENT_PARAM_VALUE)
+                    receive_param(pl, *(const clap_event_param_value_t*)e, true);
+            }
         }
-    }
-    send_ended_notes(pl, out);
+        send_ended_notes(pl, out);
+    } catch (...) {}
 }
 static const clap_plugin_params_t PARAMS = {param_count, param_info, param_value, param_to_text, param_from_text, param_flush};
 static uint32_t latency(const clap_plugin_t*) { return p800::Dco::latencyHostSamples(); }
@@ -299,29 +366,55 @@ static const clap_plugin_latency_t LATENCY = {latency};
 // ---------------------------------------------------------------- plugin
 static bool pl_init(const clap_plugin_t* p) {
     auto* pl = P(p);
-    if (pl->host && pl->host->get_extension) {
-        pl->hostParams = (const clap_host_params_t*)pl->host->get_extension(pl->host, CLAP_EXT_PARAMS);
-        pl->hostState = (const clap_host_state_t*)pl->host->get_extension(pl->host, CLAP_EXT_STATE);
+    if (!pl) return false;
+    if (pl->core) return true;
+    try {
+        if (pl->host && pl->host->get_extension) {
+            pl->hostParams = (const clap_host_params_t*)pl->host->get_extension(pl->host, CLAP_EXT_PARAMS);
+            pl->hostState = (const clap_host_state_t*)pl->host->get_extension(pl->host, CLAP_EXT_STATE);
+        }
+        pl->core = new para::Core(PARA_PURE != 0);
+        pl->core->parameters_changed = [pl](bool record) {
+            request_main(pl, record ? 2 : 4);
+        };
+        pl->core->state_changed = [pl]() {
+            request_main(pl, 8);
+        };
+        return true;
+    } catch (...) {
+        delete pl->core;
+        pl->core = nullptr;
+        return false;
     }
-    pl->core = new para::Core(PARA_PURE != 0);
-    pl->core->parameters_changed = [pl](bool record) {
-        request_main(pl, record ? 2 : 4);
-    };
-    pl->core->state_changed = [pl]() {
-        request_main(pl, 8);
-    };
-    return true;
 }
-static void pl_destroy(const clap_plugin_t* p) { ParaPlugin* pl = P(p); paragui::destroy(pl->view); pl->view = nullptr; delete pl->core; delete pl; }
-static bool pl_activate(const clap_plugin_t* p, double sr, uint32_t, uint32_t) {
-    if (!std::isfinite(sr) || sr < 8000 || sr > 768000) return false;
-    P(p)->core->set_sample_rate(sr);
-    return true;
+static void pl_destroy(const clap_plugin_t* p) {
+    ParaPlugin* pl = P(p);
+    if (!pl) return;
+    try { paragui::destroy(pl->view); } catch (...) {}
+    pl->view = nullptr;
+    delete pl->core;
+    pl->core = nullptr;
+    delete pl;
+}
+static bool pl_activate(const clap_plugin_t* p, double sr, uint32_t minFrames, uint32_t maxFrames) {
+    para::Core* core = core_of(p);
+    if (!core || !std::isfinite(sr) || sr < 8000 || sr > 768000) return false;
+    if (minFrames == 0 || maxFrames < minFrames) return false;
+    try {
+        core->set_sample_rate(sr);
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 static void pl_deactivate(const clap_plugin_t*) {}
 static bool pl_start(const clap_plugin_t*) { return true; }
 static void pl_stop(const clap_plugin_t*) {}
-static void pl_reset(const clap_plugin_t* p) { P(p)->core->reset(); }
+static void pl_reset(const clap_plugin_t* p) {
+    para::Core* core = core_of(p);
+    if (!core) return;
+    try { core->reset(); } catch (...) {}
+}
 static void handle_event(ParaPlugin* pl, const clap_event_header_t* e) {
     if (e->size < sizeof *e || e->space_id != CLAP_CORE_EVENT_SPACE_ID) return;
     switch (e->type) {
@@ -349,44 +442,48 @@ static void handle_event(ParaPlugin* pl, const clap_event_header_t* e) {
     }
 }
 static clap_process_status pl_process(const clap_plugin_t* p, const clap_process_t* pr) {
-    if (!pr) return CLAP_PROCESS_ERROR;
     ParaPlugin* pl = P(p);
-    pl->core->begin_block();
-    send_ended_notes(pl, pr->out_events);
-    send_panel_changes(pl, pr->out_events);
-    if (pr->transport && (pr->transport->flags & CLAP_TRANSPORT_HAS_TEMPO)) {
-        const bool playing = pr->transport->flags & CLAP_TRANSPORT_IS_PLAYING, beats = pr->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
-        pl->core->set_host_tempo(pr->transport->tempo, playing && beats, beats ? (double)pr->transport->song_pos_beats / CLAP_BEATTIME_FACTOR : 0.0);
-    }
-    const uint32_t ne = pr->in_events ? pr->in_events->size(pr->in_events) : 0;
-    const bool hasStereoOut = pr->audio_outputs_count > 0 && pr->audio_outputs &&
-                              pr->audio_outputs[0].channel_count >= 2 &&
-                              pr->audio_outputs[0].data32 &&
-                              pr->audio_outputs[0].data32[0] &&
-                              pr->audio_outputs[0].data32[1];
-    if (!hasStereoOut) {
-        for (uint32_t ei = 0; ei < ne; ++ei) {
+    if (!pr || !pl || !pl->core) return CLAP_PROCESS_ERROR;
+    try {
+        pl->core->begin_block();
+        send_ended_notes(pl, pr->out_events);
+        send_panel_changes(pl, pr->out_events);
+        if (pr->transport && (pr->transport->flags & CLAP_TRANSPORT_HAS_TEMPO)) {
+            const bool playing = pr->transport->flags & CLAP_TRANSPORT_IS_PLAYING, beats = pr->transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE;
+            pl->core->set_host_tempo(pr->transport->tempo, playing && beats, beats ? (double)pr->transport->song_pos_beats / CLAP_BEATTIME_FACTOR : 0.0);
+        }
+        const uint32_t ne = (pr->in_events && pr->in_events->size && pr->in_events->get) ? pr->in_events->size(pr->in_events) : 0;
+        const bool hasStereoOut = pr->audio_outputs_count > 0 && pr->audio_outputs &&
+                                  pr->audio_outputs[0].channel_count >= 2 &&
+                                  pr->audio_outputs[0].data32 &&
+                                  pr->audio_outputs[0].data32[0] &&
+                                  pr->audio_outputs[0].data32[1];
+        if (!hasStereoOut) {
+            for (uint32_t ei = 0; ei < ne; ++ei) {
+                if (const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei)) handle_event(pl, e);
+            }
+            send_ended_notes(pl, pr->out_events);
+            if (pl->core->poll_param_ui()) request_main(pl, 1);
+            return CLAP_PROCESS_CONTINUE;
+        }
+        float* L = pr->audio_outputs[0].data32[0]; float* R = pr->audio_outputs[0].data32[1];
+        const uint32_t N = pr->frames_count; uint32_t pos = 0, ei = 0;
+        while (pos < N) {   // render up to the next event, then apply it (sample-accurate notes)
+            uint32_t next = N;
+            while (ei < ne) { const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei); if (!e) { ++ei; continue; } if (e->time > pos) { next = std::min(N, e->time); break; } handle_event(pl, e); ++ei; }
+            if (ei >= ne) next = N;
+            if (next > pos) { pl->core->render(L + pos, R + pos, (int)(next - pos)); pos = next; }
+        }
+        while (ei < ne) {
             if (const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei)) handle_event(pl, e);
+            ++ei;
         }
         send_ended_notes(pl, pr->out_events);
         if (pl->core->poll_param_ui()) request_main(pl, 1);
         return CLAP_PROCESS_CONTINUE;
+    } catch (...) {
+        return CLAP_PROCESS_ERROR;
     }
-    float* L = pr->audio_outputs[0].data32[0]; float* R = pr->audio_outputs[0].data32[1];
-    const uint32_t N = pr->frames_count; uint32_t pos = 0, ei = 0;
-    while (pos < N) {   // render up to the next event, then apply it (sample-accurate notes)
-        uint32_t next = N;
-        while (ei < ne) { const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei); if (!e) { ++ei; continue; } if (e->time > pos) { next = std::min(N, e->time); break; } handle_event(pl, e); ++ei; }
-        if (ei >= ne) next = N;
-        if (next > pos) { pl->core->render(L + pos, R + pos, (int)(next - pos)); pos = next; }
-    }
-    while (ei < ne) {
-        if (const clap_event_header_t* e = pr->in_events->get(pr->in_events, ei)) handle_event(pl, e);
-        ++ei;
-    }
-    send_ended_notes(pl, pr->out_events);
-    if (pl->core->poll_param_ui()) request_main(pl, 1);
-    return CLAP_PROCESS_CONTINUE;
 }
 static const void* pl_get_extension(const clap_plugin_t*, const char* id) {
     if (!id) return nullptr;
@@ -401,19 +498,23 @@ static const void* pl_get_extension(const clap_plugin_t*, const char* id) {
 static void pl_on_main_thread(const clap_plugin_t* p) {
     auto* pl = P(p);
     if (!pl || !pl->core) return;
-    const unsigned updates = pl->mainUpdates.exchange(0, std::memory_order_acq_rel);
-    if (updates & 1) pl->core->send_parameter_values();
-    if (updates & 2) {
-        if (pl->host && pl->hostParams && pl->hostParams->request_flush) pl->hostParams->request_flush(pl->host);
-        else if (pl->host && pl->host->request_process) pl->host->request_process(pl->host);
-    }
-    if ((updates & 4) && pl->host && pl->hostParams && pl->hostParams->rescan)
-        pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
-    if ((updates & (4 | 8)) && pl->host && pl->hostState && pl->hostState->mark_dirty)
-        pl->hostState->mark_dirty(pl->host);
+    try {
+        const unsigned updates = pl->mainUpdates.exchange(0, std::memory_order_acq_rel);
+        if (updates & 1) pl->core->send_parameter_values();
+        if (updates & 2) {
+            if (pl->host && pl->hostParams && pl->hostParams->request_flush) pl->hostParams->request_flush(pl->host);
+            else if (pl->host && pl->host->request_process) pl->host->request_process(pl->host);
+        }
+        if ((updates & 4) && pl->host && pl->hostParams && pl->hostParams->rescan)
+            pl->hostParams->rescan(pl->host, CLAP_PARAM_RESCAN_VALUES);
+        if ((updates & (4 | 8)) && pl->host && pl->hostState && pl->hostState->mark_dirty)
+            pl->hostState->mark_dirty(pl->host);
+    } catch (...) {}
 }
 static const clap_plugin_t* create(const clap_host_t* host) {
-    ParaPlugin* pl = new ParaPlugin(); pl->host = host;
+    ParaPlugin* pl = new (std::nothrow) ParaPlugin();
+    if (!pl) return nullptr;
+    pl->host = host;
     pl->plugin = {&DESC, pl, pl_init, pl_destroy, pl_activate, pl_deactivate, pl_start, pl_stop, pl_reset, pl_process, pl_get_extension, pl_on_main_thread};
     return &pl->plugin;
 }
@@ -422,23 +523,33 @@ static const clap_plugin_t* create(const clap_host_t* host) {
 static uint32_t f_count(const clap_plugin_factory_t*) { return 1; }
 static const clap_plugin_descriptor_t* f_desc(const clap_plugin_factory_t*, uint32_t i) { return i == 0 ? &DESC : nullptr; }
 static const clap_plugin_t* f_create(const clap_plugin_factory_t*, const clap_host_t* host, const char* id) {
-    return host && id && !strcmp(id, DESC.id) && clap_version_is_compatible(host->clap_version) ? create(host) : nullptr;
+    try {
+        return host && id && !strcmp(id, DESC.id) && clap_version_is_compatible(host->clap_version) ? create(host) : nullptr;
+    } catch (...) {
+        return nullptr;
+    }
 }
 static const clap_plugin_factory_t FACTORY = {f_count, f_desc, f_create};
 bool para_entry_init(const char* plugin_path) {
+    try {
 #ifdef __APPLE__
-    fs::path b = fs::u8path(plugin_path ? plugin_path : "");   // the .clap / .vst3 / .component bundle -> Contents/Resources
-    bool found = false;
-    while (!b.empty() && b.has_parent_path() && b != b.parent_path()) {
-        auto e = b.extension().u8string();
-        if (e == ".clap" || e == ".vst3" || e == ".component") { found = true; break; }
-        b = b.parent_path();
-    }
-    resources_dir() = found ? (b / "Contents" / "Resources").u8string() : "";
+        fs::path b = fs::u8path(plugin_path ? plugin_path : "");   // the .clap / .vst3 / .component bundle -> Contents/Resources
+        bool found = false;
+        while (!b.empty() && b.has_parent_path() && b != b.parent_path()) {
+            auto e = b.extension().u8string();
+            if (e == ".clap" || e == ".vst3" || e == ".component") { found = true; break; }
+            b = b.parent_path();
+        }
+        resources_dir() = found ? (b / "Contents" / "Resources").u8string() : "";
 #else
-    (void)plugin_path;   // Windows: the panel is compiled in (para_embedded.h)
+        (void)plugin_path;   // Windows: the panel is compiled in (para_embedded.h)
 #endif
-    return true;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
-void para_entry_deinit(void) { paragui::deinit(); }
+void para_entry_deinit(void) {
+    try { paragui::deinit(); } catch (...) {}
+}
 const void* para_entry_get_factory(const char* id) { return id && !strcmp(id, CLAP_PLUGIN_FACTORY_ID) ? &FACTORY : nullptr; }

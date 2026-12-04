@@ -46,7 +46,11 @@ static inline bool is_panel_arrow_key(NSEvent* e) {
     }
     if (![NSJSONSerialization isValidJSONObject:m]) return;
     NSData* j = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
-    if (core && j) core->handle_json(std::string((const char*)j.bytes, j.length));
+    if (core && j) {
+        try {
+            core->handle_json(std::string((const char*)j.bytes, j.length));
+        } catch (...) {}
+    }
 }
 @end
 
@@ -57,27 +61,44 @@ struct View { para::Core* core; PP_WEBVIEW_CLASS* web; PP_BRIDGE_CLASS* bridge; 
 const char* window_api() { return CLAP_WINDOW_API_COCOA; }
 
 View* create(para::Core* core, const std::string& resources, uint32_t w, uint32_t h) {
-    View* v = new View{core, nil, nil};
-    WKWebViewConfiguration* cfg = [WKWebViewConfiguration new]; v->bridge = [PP_BRIDGE_CLASS new]; v->bridge->core = core;
-    [cfg.userContentController addScriptMessageHandler:v->bridge name:@"ab"];
-    v->web = [[PP_WEBVIEW_CLASS alloc] initWithFrame:NSMakeRect(0, 0, w, h) configuration:cfg]; v->bridge->view = v->web;
-    v->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [v->web setValue:@NO forKey:@"drawsBackground"];
-    __weak PP_WEBVIEW_CLASS* weak = v->web;
-    core->js = [weak](const std::string& s) {
-        NSString* js = [NSString stringWithUTF8String:s.c_str()];
-        if (!js && !s.empty()) js = [[NSString alloc] initWithBytes:s.data() length:s.size() encoding:NSISOLatin1StringEncoding];
-        if (!js) return;
-        dispatch_async(dispatch_get_main_queue(), ^{ WKWebView* wv = weak; if (wv) [wv evaluateJavaScript:js completionHandler:nil]; });
-    };
-    if (!resources.empty()) {
-        NSString* dir = [NSString stringWithUTF8String:resources.c_str()];
-        if (dir && dir.length > 0) {
-            NSURL* u = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"ui.html"]];
-            [v->web loadFileURL:u allowingReadAccessToURL:[u URLByDeletingLastPathComponent]];
+    if (!core) return nullptr;
+    View* v = nullptr;
+    try {
+        v = new View{core, nil, nil};
+        WKWebViewConfiguration* cfg = [WKWebViewConfiguration new];
+        v->bridge = [PP_BRIDGE_CLASS new];
+        if (!cfg || !v->bridge) { delete v; return nullptr; }
+        v->bridge->core = core;
+        [cfg.userContentController addScriptMessageHandler:v->bridge name:@"ab"];
+        v->web = [[PP_WEBVIEW_CLASS alloc] initWithFrame:NSMakeRect(0, 0, w, h) configuration:cfg];
+        if (!v->web) {
+            [cfg.userContentController removeScriptMessageHandlerForName:@"ab"];
+            v->bridge->core = nullptr;
+            delete v;
+            return nullptr;
         }
+        v->bridge->view = v->web;
+        v->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [v->web setValue:@NO forKey:@"drawsBackground"];
+        __weak PP_WEBVIEW_CLASS* weak = v->web;
+        core->js = [weak](const std::string& s) {
+            NSString* js = [NSString stringWithUTF8String:s.c_str()];
+            if (!js && !s.empty()) js = [[NSString alloc] initWithBytes:s.data() length:s.size() encoding:NSISOLatin1StringEncoding];
+            if (!js) return;
+            dispatch_async(dispatch_get_main_queue(), ^{ WKWebView* wv = weak; if (wv) [wv evaluateJavaScript:js completionHandler:nil]; });
+        };
+        if (!resources.empty()) {
+            NSString* dir = [NSString stringWithUTF8String:resources.c_str()];
+            if (dir && dir.length > 0) {
+                NSURL* u = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"ui.html"]];
+                [v->web loadFileURL:u allowingReadAccessToURL:[u URLByDeletingLastPathComponent]];
+            }
+        }
+        return v;
+    } catch (...) {
+        destroy(v);
+        return nullptr;
     }
-    return v;
 }
 void destroy(View* v) {
     if (!v) return;

@@ -202,6 +202,7 @@ tresult PLUGIN_API ClapAsVst3::terminate()
 
 tresult PLUGIN_API ClapAsVst3::setActive(TBool state)
 {
+  if (!_plugin) return kResultFalse;
   if (state)
   {
     if (_active) return kResultFalse;
@@ -324,6 +325,7 @@ tresult PLUGIN_API ClapAsVst3::setState(IBStream *state)
   // [main-thread] -- must not run while the Linux helper thread is inside this
   // plug-in's idle. \see _mainThreadLock
   std::lock_guard<std::recursive_mutex> mainThreadGuard(_mainThreadLock);
+  if (!_plugin) return kResultFalse;
   auto raise = _plugin->AlwaysMainThread();
   // a plugin may request a value rescan from within load(), which syncs the values for us
   _paramValuesSyncedDuringLoad = false;
@@ -409,12 +411,13 @@ tresult PLUGIN_API ClapAsVst3::getState(IBStream *state)
   // [main-thread] -- must not run while the Linux helper thread is inside this
   // plug-in's idle. \see _mainThreadLock
   std::lock_guard<std::recursive_mutex> mainThreadGuard(_mainThreadLock);
+  if (!_plugin) return kResultFalse;
   return (_plugin->save(CLAPVST3StreamAdapter(state)) ? Steinberg::kResultOk : Steinberg::kResultFalse);
 }
 
 uint32 PLUGIN_API ClapAsVst3::getLatencySamples()
 {
-  if (!_plugin->_ext._latency)
+  if (!_plugin || !_plugin->_ext._latency)
   {
     return 0;
   }
@@ -431,7 +434,7 @@ uint32 PLUGIN_API ClapAsVst3::getLatencySamples()
 uint32 PLUGIN_API ClapAsVst3::getTailSamples()
 {
   // options would be kNoTail, number of samples or kInfiniteTail
-  if (this->_active)
+  if (this->_active && this->_plugin)
   {
     if (this->_plugin->_ext._tail)
     {
@@ -504,6 +507,7 @@ tresult PLUGIN_API ClapAsVst3::setupProcessing(Vst::ProcessSetup &newSetup)
 tresult PLUGIN_API ClapAsVst3::setProcessing(TBool state)
 {
   std::lock_guard x(_processingLock);
+  if (!_plugin) return kResultFalse;
   tresult result = kResultOk;
 
   if (state)
