@@ -688,6 +688,7 @@ public:
 
 private:
     static constexpr int ACC = 64;                // BLEP accumulator (power of two, >= 2 Z + 1)
+    static constexpr unsigned DIP_CAP = 256, DIP_MASK = DIP_CAP - 1;
     struct Dip { double amp = 0, t = 0; int grp = 0; double cut = 1.0, ts = 1.0; };
     Prog p; int nv = 8, rr = 0; uint64_t clock = 0, ver = 1, nInt = 0;
     std::array<Voice, 8> voices;
@@ -761,7 +762,7 @@ private:
     struct Chain {   // signal path after the DCOs: footage lines, fixed path, dips, VCF, DEG3 (PARA: one; POLY: one per voice)
         double accF[8][64] = {};                   // per-footage-line BLEP accumulators [wave * 4 + footage]
         Biquad footHp[8], sec[2], rlp;
-        Dip dips[8]; unsigned dipPos = 0;
+        Dip dips[DIP_CAP]; unsigned dipHead = 0, dipTail = 0, dipCount = 0;
         double gQ[2] = {0, 0}, gStep[2] = {0, 0}, gStepMax[2] = {0, 0}, gStepT[2] = {0, 0}, gStepF[2] = {0, 0}; int gUp[2] = {0, 0}, gDown[2] = {0, 0}, gStepCh[2] = {0, 0}, gStepW[2] = {0, 0};
         Edge ed[256]; int nEd = 0; double naive = 0, naiveF[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         double vs[4] = {0, 0, 0, 0}, cutCur = 99, kCur = 0;
@@ -791,6 +792,7 @@ private:
         C.rlp.z1 = C.rlp.z2 = 0;
         std::fill(std::begin(C.vs), std::end(C.vs), 0.0);
         for (auto& dip : C.dips) dip = Dip{};
+        C.dipHead = C.dipTail = C.dipCount = 0;
         const double cut = cutTarget(j);
         C.cutCur = std::isfinite(cut) ? cut : p.cutoff;
         C.filterCut = C.filterK = -1;
@@ -1097,7 +1099,7 @@ private:
         return output * C.filterGain;
     }
     double dipSum(Chain& C) {
-        double x = 0; double* gQ = C.gQ; double* gStep = C.gStep; double* gStepT = C.gStepT; double* gStepF = C.gStepF; int* gUp = C.gUp; int* gDown = C.gDown; int* gStepCh = C.gStepCh; int* gStepW = C.gStepW; Dip* dips = C.dips; unsigned& dipPos = C.dipPos;
+        double x = 0; double* gQ = C.gQ; double* gStep = C.gStep; double* gStepT = C.gStepT; double* gStepF = C.gStepF; int* gUp = C.gUp; int* gDown = C.gDown; int* gStepCh = C.gStepCh; int* gStepW = C.gStepW; Dip* dips = C.dips;
         // large-step dips: trigger on this sample's group steps (they reach the output Z samples later, like the edge)
         for (int g = 0; g < 2; g++) {
             double a = gQ[g];
@@ -1106,11 +1108,21 @@ private:
                 std::isfinite(gStepT[g]) && std::isfinite(gStepF[g])) {   // all switching outputs rising; square: >= 3 of them (2-footage sums never dip; mixed rise/fall edges never dip)
                 double u = std::min(1.0, (a - lo) / (2 * DIP_TH_W)), w = u * u * (3 - 2 * u);
                 double amp = DIP_AMP * std::pow(std::max(gStepF[g], 1.0) / DIP_AMP_F0, DIP_AMP_EXP);
-                Dip& d = dips[dipPos++ & 7]; d.amp = (gStep[g] > 0 ? 1.0 : -1.0) * amp * w; d.grp = g; d.ts = std::pow(std::min(std::max(gStepF[g], 1.0), 518.0) / DIP_TAIL_F0, DIP_TAIL_EXP);   // law measured up to 518 Hz
+                if (C.dipCount == DIP_CAP) {
+                    C.dipHead = (C.dipHead + 1) & DIP_MASK;
+                    --C.dipCount;
+                }
+                Dip& d = dips[C.dipTail];
+                C.dipTail = (C.dipTail + 1) & DIP_MASK;
+                ++C.dipCount;
+                d.amp = (gStep[g] > 0 ? 1.0 : -1.0) * amp * w; d.grp = g; d.ts = std::pow(std::min(std::max(gStepF[g], 1.0), 518.0) / DIP_TAIL_F0, DIP_TAIL_EXP);   // law measured up to 518 Hz
                 d.t = std::min(0.0, -(Blep::Z + gStepT[g]) / fs + 32e-6);   // + group delay of the VCF at cutoff 99 (dips were fitted without it)
             }
         }
-        for (int q = 0; q < 8; q++) { Dip& d = dips[q];
+        const unsigned cnt = C.dipCount;
+        unsigned pos = C.dipHead;
+        for (unsigned n = 0; n < cnt; ++n, pos = (pos + 1) & DIP_MASK) {
+            Dip& d = dips[pos];
             if (d.amp == 0) continue;
             d.t += 1 / fs;
             if (!std::isfinite(d.t)) { d.amp = 0; continue; }
@@ -1120,6 +1132,10 @@ private:
             int i = (int)u;
             double ts = (i >= DIP_TZ) ? d.ts : (i == DIP_TZ - 1 ? 1.0 + (u - i) * (d.ts - 1.0) : 1.0);
             x += d.amp * ts * (DIP_K[i] + (u - i) * (DIP_K[i + 1] - DIP_K[i]));
+        }
+        while (C.dipCount > 0 && dips[C.dipHead].amp == 0) {
+            C.dipHead = (C.dipHead + 1) & DIP_MASK;
+            --C.dipCount;
         }
         return x;
     }
