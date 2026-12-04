@@ -903,7 +903,7 @@ private:
             if (v.key < 0) continue;
             if (v.ckey != v.key || v.cver != ver) cache(v);
             Chain& C = chains[chainOf(i)];
-            const bool pvm = mgPerVoice(); const double vk = pvm ? clk * vClk[i] : clk, vam = pvm ? vAmp[i] : ampMod;
+            const bool pvm = mgPerVoice(); const double vk = pvm ? clk * vClk[i] : clk;
             double pedBefore = v.gPed;
             if (v.gate) { v.gTone = 1.0; v.gPed = 1.0; } else { v.gTone = flush_denorm(v.gTone * aOff); v.gPed = flush_denorm(v.gPed * aOff); }
             bool audible = v.gTone > 1e-9 || v.gPed > 1e-9;
@@ -916,7 +916,7 @@ private:
                 v.ph[c] = ph0 + dph - std::floor(ph0 + dph);
                 if (!std::isfinite(v.ph[c])) v.ph[c] = 0;
                 if (!audible) continue;
-                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * vam * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea);
+                double ea = deg_amp(v.eg[c].lp), lv = lvCur[c] * v.ug * (v.held ? std::sqrt(ea * ea + DEG_LEAK2) : ea);
                 double pedDelta = v.gPed - pedBefore;
                 for (int f = 0; f < 4; f++) {
                     double gf = v.g[c][f]; if (gf == 0) continue;
@@ -972,6 +972,9 @@ private:
             if (p.noiseLv > 0 && C.e3 > 0) x += nsc * NOISE_A * (p.noiseLv / 15.0) * C.e3 * gauss();
             for (auto& q : C.sec) x = q.tick(x);
             x += dipSum(C);                                        // dips (fitted at cutoff 99) go through the VCF too
+            // Apply MG1 tremolo after AC coupling (footHp + C.sec) so unipolar DCO/pedestal DC is not AM-modulated.
+            const double chainAmp = mgPerVoice() ? vAmp[j] : ampMod;
+            if (chainAmp != 1.0) x *= chainAmp;
             x = C.rlp.tick(vcf(C, j, x));
             sL += C.gl * x; sR += C.gr * x;
         }
