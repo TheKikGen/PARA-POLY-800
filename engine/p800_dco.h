@@ -500,6 +500,7 @@ public:
             v.onT = v.offT = -1;
             v.key = -1;
             v.gTone = v.gPed = 0;
+            v.gl = 0; v.gm = 1;
             v.eg[0] = v.eg[1] = DegCh{};
         }
         for (auto& C : chains) {
@@ -539,6 +540,7 @@ public:
         std::fill(chBuf.begin(), chBuf.end(), 0.0);
         hpos = apos = chPos = 0;
         lastL = lastR = chEnv = 0;
+        outL = outR = 0;
         chActive = false;
         auto sanitizeMg = [](Mg& m) {
             if (!std::isfinite(m.ph) || m.ph < 0 || m.ph >= 1) m.ph = 0;

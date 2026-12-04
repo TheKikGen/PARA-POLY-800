@@ -162,7 +162,8 @@ void Core::begin_block() {
         const auto next = mailbox[readSlot];
         preset = next.presetRevision != appliedPresetRevision;
         const bool panic = next.panicRevision != appliedPanicRevision;
-        if (preset || panic) all_off();
+        if (panic) all_sound_off();
+        else if (preset) all_off();
         if (preset) eng.setBend(64);
         appliedPresetRevision = next.presetRevision;
         appliedPanicRevision = next.panicRevision;
