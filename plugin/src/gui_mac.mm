@@ -7,7 +7,7 @@
 
 // Distinct Obj-C class names per plugin variant and version so PARA-POLY-800 and PARA-POLY-800EX never collide in the same DAW process.
 #ifndef PARA_VERSION_ID
-#define PARA_VERSION_ID 0_0_4
+#define PARA_VERSION_ID 0_0_5
 #endif
 #define PP_CAT2(a, b) a##_##b
 #define PP_CAT(a, b) PP_CAT2(a, b)

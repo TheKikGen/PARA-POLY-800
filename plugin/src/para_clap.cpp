@@ -31,7 +31,7 @@ static const uint32_t STAGE_H = 560;
 static const uint32_t STAGE_H = 850;
 #endif
 #ifndef PARA_VERSION
-#define PARA_VERSION "0.0.4"
+#define PARA_VERSION "0.0.5"
 #endif
 
 namespace fs = std::filesystem;

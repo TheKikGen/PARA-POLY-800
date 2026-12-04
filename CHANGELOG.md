@@ -1,3 +1,19 @@
+# PARA/POLY-800 0.0.5 alpha
+
+Changes since [0.0.4 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.4-alpha). Prebuilt binary installers in this release target **macOS** (AU, CLAP, VST3); prebuilt Windows binaries are omitted in 0.0.5 (Windows users can build directly from source via CMake and Visual Studio 2022).
+
+## DSP safety, gain staging and voice impulse queue
+
+- **EX MG1 amplitude modulation (`EX B-82 TX ROTOR` 16 Hz infrasound fix)**: moved `chainAmp` (`ampMod` / `vAmp`) application after AC coupling (`C.sec` and `dipSum`) in `engine/p800_dco.h` instead of pre-multiplying unipolar MSM5232 waveforms and the `7%` pedestal (`EPS_LOW`). Reduces `< 20 Hz` energy in `EX B-82` from `0.179 FS` to `0.003–0.004 FS` across `44.1–192 kHz` while keeping `PARA` and `v_mg1amp == 0` presets bit-identical.
+- **Panic (`All Sound Off`)**: routed UI `panic` in `Core::begin_block()` directly to `all_sound_off()` (instead of `all_off()` release tails), reset portamento glide state (`v.gl`, `v.gm`) in `Dco::allSoundOff()`, and cleared `outL`/`outR` in `clear_signal_state()`.
+- **Active DIP queue capacity**: replaced the fixed 8-slot `Chain::dips[8]` circular buffer with a fixed-capacity 256-slot FIFO active ring buffer (`dipHead`, `dipTail`, `dipCount`), eliminating active impulse overwrites under dense high-note chords with zero RT allocations.
+- **Soft-knee output gain staging**: replaced hard digital clamping (`std::clamp(±1.0f)`) in `Core::render()` with a $C^2$-smooth odd-symmetric soft-knee output stage (`0.74 FS` linear threshold, `0.94 FS` ceiling), eliminating all 350 hard-clipping cases across dense 8-voice chords / `+6 dB` EX gain and keeping true peak `<= 0 dBTP` while leaving `<= 0.74 FS` Poly-800 signals bit-identical.
+
+## VST3 validation and wrapper ABI safety
+
+- **VST3 sample-rate validation**: validated finite positive sample rates and block sizes in `ClapAsVst3::setupProcessing` consistently with CLAP `pl_activate()`, probing inactive activation and restoring the prior `AudioSetup` on failure. Both `PARA/POLY-800` and `PARA/POLY-800EX` pass 47/47 Steinberg VST3 Validator tests.
+- **Wrapper ABI & GUI queue hardening**: added `try/catch (...)` boundaries, `core`/pre-init null guards, `std::nothrow` allocation, and bounds checks across `para_clap.cpp`, `gui_mac.mm`, `gui_win.cpp`, and `wrapasvst3.cpp`, plus bounded 256-entry Windows GUI queues with `hostParams(...)` coalescing and `PostMessageW` retry safety (Windows runtime remains source-build only, not executed on a Windows host).
+
 # PARA/POLY-800 0.0.4 alpha
 
 Changes since [0.0.3 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.3-alpha). Binary installers in this release target **macOS** (AU, CLAP, VST3); Windows x64 prebuilt binaries remain at [0.0.3 alpha](https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.3-alpha) and will receive these fixes in the next release (source builds work on both platforms).

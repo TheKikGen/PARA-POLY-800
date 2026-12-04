@@ -5,7 +5,7 @@
 # The installer is unsigned. The plug-in bundles in its payload are signed ad hoc.
 set -e
 cd "$(dirname "$0")"
-V=0.0.4; OUT=build/out
+V=0.0.5; OUT=build/out
 W=$(mktemp -d "$PWD/build/.pkg.XXXXXX")
 trap 'rm -rf "$W"' EXIT
 CHOICES=""; OUTLINE=""; REFS=""
@@ -41,7 +41,7 @@ cat > "$W/dist.xml" <<XML
   PARA/POLY-800EX  with extensions (poly VCFs, unison, MG1, delay, reverb)
 CLAP, VST3 and AU, installed to /Library/Audio/Plug-Ins.
 
-Version $V fixes VST3 active-note retention, atomic preset switching, multi-channel MIDI, CC120 All Sound Off, UI sync/throttling, and multi-instance user banks.
+Version $V fixes EX MG1 16 Hz infrasound, Panic All Sound Off, dense-chord DIP queue capacity, soft-knee output gain staging, VST3 sample-rate validation, and wrapper ABI safety.
 
 DSP by mtzvfilm - ig: mtzv_film
 Free software under the GNU GPL v3.0. Not affiliated with or endorsed by Korg Inc.;
