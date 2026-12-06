@@ -382,7 +382,7 @@ public:
         for (int c = 0; c < 2; c++) lvCur[c] = lvTab[std::clamp(p.level[c], 0, 31)];
     }
     void setSampleRate(double hostRate) {
-        if (!std::isfinite(hostRate) || hostRate < 8000.0) hostRate = 48000.0;
+        if (!std::isfinite(hostRate) || hostRate < 8000.0 || hostRate > 768000.0) hostRate = 48000.0;   // same range as FX
         fs = 2 * hostRate;
         mgPitchAlpha = 1 - std::exp(-2 * PI * MG_LP / fs);
         mgVcfAlpha = 1 - std::exp(-2 * PI * MG_VCF_LP / fs);
@@ -405,9 +405,11 @@ public:
         const int T = 99, c = (T - 1) / 2; dec.assign(T, 0); const double beta = 10.0, i0b = bessel_i0(beta);
         for (int k = 0; k < T; k++) {
             double t = k - c, x = t / c, wv = bessel_i0(beta * std::sqrt(std::max(0.0, 1 - x * x))) / i0b;
-            dec[k] = (k == c ? 0.5 : std::sin(PI * t / 2) / (PI * t)) * wv;
+            // Halfband: every even offset other than the centre is exactly zero (sin(PI*t/2) only rounds to ~1e-17).
+            dec[k] = k == c ? 0.5 * wv : ((k - c) & 1) == 0 ? 0.0 : std::sin(PI * t / 2) / (PI * t) * wv;
         }
         double s = 0; for (double v : dec) s += v; for (double& v : dec) v /= s;
+        decTaps.clear(); for (int k = 0; k < T; k++) if (dec[k] != 0) decTaps.push_back(k);
         hist.assign(T, 0.0); histR.assign(T, 0.0);
         chBuf.resize((size_t)std::ceil((CH_DLY + CH_DEPTH) * hostRate) + 8);
         const double wh = w * CH_HP;
@@ -729,7 +731,7 @@ private:
     VoiceCfg vc; int nChains = 1; bool stereo = false; std::vector<int> stack; double outL = 0, outR = 0;
     double driftCom = 0, driftV[16] = {};
     Blep blep;
-    std::vector<double> dec, hist, histR; int hpos = 0, apos = 0;
+    std::vector<double> dec, hist, histR; std::vector<int> decTaps; int hpos = 0, apos = 0;
     uint64_t rng;
 
     double urand() { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (rng >> 11) * (1.0 / 9007199254740992.0); }
@@ -1173,7 +1175,7 @@ private:
     void push(double x, double xr) { hist[hpos] = x; histR[hpos] = xr; hpos = (hpos + 1) % (int)hist.size(); }
     double decimate(const std::vector<double>& h) const {
         double y = 0; const int T = (int)h.size();
-        for (int k = 0; k < T; k++) { double c = dec[k]; if (c != 0) y += c * h[(hpos + k) % T]; }
+        for (int k : decTaps) { int i = hpos + k; if (i >= T) i -= T; y += dec[k] * h[i]; }   // 50 of 99 taps
         return y;
     }
 };

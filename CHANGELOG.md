@@ -9,6 +9,8 @@ Changes since 0.0.5 alpha.
 ## Fixes
 
 - **Delay/Reverb after reset**: `FX::reset()` initialised the on/off gates with `normalized()`, dividing the 0/1 switch by 65535, so an enabled delay or reverb restarted from `1/65535` and faded in over ~30 ms after every activation or sample-rate change. The gates now start at exactly 0 or 1.
+- **Sample-rate bound in the DCO**: `Dco::setSampleRate()` accepted any finite rate above 8 kHz, so a direct call with an absurd rate sized the chorus buffer from it. It now uses the same 8–768 kHz range as the FX and falls back to 48 kHz.
+- **Halfband decimator**: the even taps of the 99-tap decimator were computed as ~1e-17 instead of exactly zero, so all 99 were multiplied. They are now exact zeros and only the 50 non-zero taps run, with no modulo per tap. Renders are bit-identical (pure and EX at 44.1/48/96 kHz) and about 10 % faster.
 
 # PARA/POLY-800 0.0.5 alpha
 
