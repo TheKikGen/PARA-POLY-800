@@ -22,7 +22,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; font-famil
 #top .btn.arr { width:40px; padding:0; }
 #volwrap { display:flex; align-items:center; gap:12px; margin-left:22px; flex:1 !important; font-size:11px; letter-spacing:2px; }
 #volbox { flex:1; position:relative; display:flex; align-items:center; }
-#volbox::after { content:''; position:absolute; left:calc(83.33% - 0.5px); top:50%; width:1px; height:12px; margin-top:-6px; background:var(--ink); pointer-events:none; }   /* 0 dB */
+#volbox::after { content:''; position:absolute; left:calc(5px + (100% - 10px) * 0.941176 - 0.5px); top:50%; width:1px; height:12px; margin-top:-6px; background:var(--ink); pointer-events:none; }   /* 0 dB: 96/102 of #volsl's -96..+6 range, along the 10px thumb's travel */
 #volsl { -webkit-appearance:none; appearance:none; width:100%; height:1px; background:var(--ink); outline:none; }
 #volsl::-webkit-slider-thumb { -webkit-appearance:none; width:10px; height:18px; background:var(--bg); border:1px solid var(--ink); cursor:ew-resize; }
 /* parameter chart (Poly-800 layout) */
