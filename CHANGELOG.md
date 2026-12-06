@@ -16,6 +16,7 @@ Changes since 0.0.5 alpha.
 - **Typed parameter values (CLAP, and VST3/AU through the wrapper)**: `text_to_value` compared labels and units case-sensitively and rejected trailing spaces, so `ON`, `  off `, `-3 db` or `-3 dB  ` failed, while a stepped parameter rounded `1.5` to `2`. Text is now trimmed, labels and units match in any case, and fractional input for stepped parameters is rejected.
 - **macOS Debug builds**: the plugin library forced `-O2` in every configuration, which defeated Debug and sanitizer builds. It now applies only outside Debug (the Windows `/O2` flag is unchanged).
 - **Volume 0 dB mark**: the mark under the Volume slider stayed at 83.33 % after the range widened from −30…+6 dB to −96…+6 dB in 0.0.3, so it pointed at about −11 dB. It now sits at 96/102 of the slider, along the thumb's travel.
+- **PARA → POLY switch**: chains 2–8 are not rendered in paraphonic mode, so switching back to polyphonic revived the signal and DEG3 state they held when POLY was last used. A chord played in POLY, then PARA, then POLY again with no key held gave a full-scale (0.94) burst. Chains that open on a layout change now start from cleared signal and envelope state; renders without layout changes are bit-identical.
 
 # PARA/POLY-800 0.0.5 alpha
 

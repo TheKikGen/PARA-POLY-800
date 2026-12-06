@@ -595,7 +595,16 @@ public:
         if (vc.porta && !c.porta)
             for (auto& v : voices) { v.gl = 0; v.gm = 1; }
         vc = c;
+        const int chainsBefore = nChains;
         if (relayout) { nv = vc.type ? 8 : (p.dbl ? 4 : 8); layout(); silenceExtraVoices(); }
+        // Chains that were not rendered in the previous layout (PARA -> POLY) still hold the signal and DEG3 state
+        // they had when they were last active; start them clean instead of releasing that old level.
+        for (int j = chainsBefore; j < nChains; ++j) {
+            if (split && j == 1) continue;   // the unison split seeds chain 1 from chain 0 below
+            Chain& opened = chains[j];
+            opened.e3ch = DegCh{}; opened.e3 = 0; opened.e3v = 0; opened.e3onT = -1; opened.e3offT = -1;
+            clear_chain_signal(j);
+        }
         if (split) {
             const auto& shared = chains[0];
             auto& right = chains[1];
