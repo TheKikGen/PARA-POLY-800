@@ -5,6 +5,7 @@
 // PARA_PURE = 1: PARA/POLY-800 (the unit only), 0: PARA/POLY-800EX.
 #include <clap/clap.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -248,6 +249,11 @@ static bool param_to_text(const clap_plugin_t* p, clap_id id, double value, char
     }
     return written >= 0 && (uint32_t)written < size;
 }
+static bool same_text(const char* a, const char* b) {   // ASCII case-insensitive equality
+    for (; *a && *b; ++a, ++b)
+        if (std::tolower((unsigned char)*a) != std::tolower((unsigned char)*b)) return false;
+    return *a == *b;
+}
 static bool param_from_text(const clap_plugin_t* p, clap_id id, const char* text, double* value) {
     const para::Core* core = core_of(p);
     if (!core) return false;
@@ -255,11 +261,15 @@ static bool param_from_text(const clap_plugin_t* p, clap_id id, const char* text
         const int index = core->parameter_index(id);
         if (index < 0 || !text || !value) return false;
         const auto& param = para::Parameters[index];
+        // Hosts pass what the user typed: accept surrounding whitespace and any letter case ("ON", "plate", "3 db").
+        std::string trimmed(text);
+        const auto first = trimmed.find_first_not_of(" \t");
+        if (first == std::string::npos) return false;
+        trimmed = trimmed.substr(first, trimmed.find_last_not_of(" \t") - first + 1);
         if (param.labels)
             for (int i = param.min; i <= param.max; ++i)
-                if (!std::strcmp(text, param.labels[i - param.min])) { *value = param.plain(i); return true; }
-        const char* s = text;
-        while (*s == ' ' || *s == '\t') ++s;
+                if (same_text(trimmed.c_str(), param.labels[i - param.min])) { *value = param.plain(i); return true; }
+        const char* s = trimmed.c_str();
         const bool plus = *s == '+';
         if (plus) ++s;
         const size_t avail = std::strlen(s);
@@ -270,8 +280,9 @@ static bool param_from_text(const clap_plugin_t* p, clap_id id, const char* text
         const char* unit = param_unit(param);
         const char* trimmedUnit = unit;
         while (*trimmedUnit == ' ') ++trimmedUnit;
-        if (*end && std::strcmp(end, unit) && (*trimmedUnit == '\0' || std::strcmp(end, trimmedUnit))) return false;
+        if (*end && !same_text(end, unit) && (*trimmedUnit == '\0' || !same_text(end, trimmedUnit))) return false;
         if (!std::isfinite(v) || v < param.plain(param.min) || v > param.plain(param.max)) return false;
+        if (param.stepped() && v != std::floor(v)) return false;   // a step count, not a value to round
         *value = param.plain(param.units(v));
         return true;
     } catch (...) {
