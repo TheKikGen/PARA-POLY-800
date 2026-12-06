@@ -6,6 +6,10 @@ Changes since 0.0.5 alpha.
 
 - **Transparent true-peak limiter**: added `engine/p800_tplimit.h` after the soft-knee stage in `Core::render()`. The soft knee bounds samples at `0.94 FS`, but a saturated near-square output still overshot between samples (up to `1.02–1.085` in 8× measurement inside the buffer for the EX extreme overdrive chord). The new stage estimates every inter-sample interval with an 8× polyphase Kaiser-sinc interpolator (32 taps per phase, stereo-linked), and applies a look-ahead gain (sliding minimum, then moving average) that is never above what each sample needs, against a `0.97` (`-0.26 dBTP`) ceiling. When no limiting is needed the gain is exactly `1.0` and the output is bit-identical to the input, so the instrument's sound is unchanged. Panic, reset and invalid-sample recovery clear its state, keeping silence immediate. Reported latency grows by `47` samples (`Core::latency_samples()`), about 1 ms at 48 kHz; cost is about 10 µs per 128-sample block on Apple M5 Pro.
 
+## Fixes
+
+- **Delay/Reverb after reset**: `FX::reset()` initialised the on/off gates with `normalized()`, dividing the 0/1 switch by 65535, so an enabled delay or reverb restarted from `1/65535` and faded in over ~30 ms after every activation or sample-rate change. The gates now start at exactly 0 or 1.
+
 # PARA/POLY-800 0.0.5 alpha
 
 Changes since [0.0.4 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.4-alpha). Prebuilt binary installers in this release target **macOS** (AU, CLAP, VST3); prebuilt Windows binaries are omitted in 0.0.5 (Windows users can build directly from source via CMake and Visual Studio 2022).

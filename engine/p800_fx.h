@@ -138,7 +138,8 @@ public:
         dlL.clear(); dlR.clear(); tank.reset();
         toneL.z = toneR.z = toneOutL.z = hpL = hpR = wowPhase = flutterPhase = 0;
         activeDelay = lastDelay = p[DelayType]; activeReverb = lastReverb = p[ReverbType];
-        delayGate = normalized(DelayOn); reverbGate = normalized(ReverbOn);
+        // DelayOn/ReverbOn hold 0 or 1 (set() clamps them), not a 0..65535 level.
+        delayGate = p[DelayOn] ? 1.0 : 0.0; reverbGate = p[ReverbOn] ? 1.0 : 0.0;
         delayCurrent = delayTarget;
         update_tone();
         for (int i = 0; i < FX_N; ++i) smooth[i] = normalized(i);
