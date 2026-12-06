@@ -1,6 +1,6 @@
 # PARA/POLY-800 0.0.6 alpha
 
-Changes since [0.0.5 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.5-alpha). Built from source; no 0.0.6 installer has been published yet.
+Changes since [0.0.5 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.5-alpha). Binary installer in this release targets **macOS** (`PARA-POLY-800-0.0.6.pkg`: AU, CLAP, VST3 for Apple silicon and Intel); Windows users can compile from source (see [`docs/INSTALL.md`](docs/INSTALL.md#windows-x64)).
 
 ## Output true peak
 
