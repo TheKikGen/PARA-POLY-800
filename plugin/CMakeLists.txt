@@ -27,6 +27,10 @@ add_subdirectory(third_party/clap-wrapper)
 
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(CORE_SOURCES ${ROOT}/core/para_core.cpp src/para_clap.cpp)
+# a new instance starts on the first factory preset: keep core/default_preset.h equal to PRESETS_NATIVE[0]
+execute_process(COMMAND ${CMAKE_COMMAND} -DPRESETS=${ROOT}/ui/presets_native.js -DHEADER=${ROOT}/core/default_preset.h
+                        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_default_preset.cmake COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ROOT}/core/default_preset.h)
 
 if(WIN32)
     set(WEBVIEW2_VERSION "1.0.2903.40" CACHE STRING "Microsoft.Web.WebView2 NuGet package version")

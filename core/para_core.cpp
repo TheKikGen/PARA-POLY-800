@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 mtzvfilm. PARA/POLY-800
 #include "para_core.h"
+#include "default_preset.h"
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -78,6 +79,25 @@ Core::Core(bool p) : pure(p), eng(48000), fx(48000) {
     for (unsigned i = 0; i < parameter_count(); ++i)
         apply_parameter_value(i, snapshot.values[i], programChanged, filterChanged, voiceChanged);
     finish_audio_parameter_sync(true, programChanged, filterChanged, voiceChanged);
+    load_default_program();
+}
+// A new instance starts on the first factory preset (A-11), exactly as if it were picked in the panel: same
+// message, same path. It is applied at once, so the first block and every host query already see it, with or
+// without an editor. A host that restores a saved project replaces it through set_state() as before.
+void Core::load_default_program() {
+    const Json preset = Json::parse(DefaultPresetJson);
+    if (preset.type != Json::Obj || !preset.has("p")) return;
+    Json msg = preset;
+    msg.o.erase("v");
+    if (!pure && preset.has("v")) msg.o["voice"] = preset["v"];
+    if (pure) msg.o.erase("fx");
+    auto number = [](double v) { Json j; j.type = Json::Num; j.n = v; return j; };
+    Json type; type.type = Json::Str; type.s = "preset";
+    msg.o["t"] = type;
+    msg.o["b"] = number(DefaultPresetBank);
+    msg.o["s"] = number(DefaultPresetSlot);
+    handle(msg);
+    begin_block();
 }
 Core::~Core() {
     if (alive) alive->store(false, std::memory_order_release);

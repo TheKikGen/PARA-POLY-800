@@ -294,6 +294,7 @@ private:
     void do_import();
     void all_off();
     void all_sound_off();
+    void load_default_program();
 };
 
 std::string json_dump(const Json& j);
