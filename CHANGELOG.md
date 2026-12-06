@@ -1,6 +1,6 @@
-# PARA/POLY-800 unreleased
+# PARA/POLY-800 0.0.6 alpha
 
-Changes since 0.0.5 alpha.
+Changes since [0.0.5 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.5-alpha). Built from source; no 0.0.6 installer has been published yet.
 
 ## Output true peak
 

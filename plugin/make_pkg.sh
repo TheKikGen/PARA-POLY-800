@@ -5,7 +5,7 @@
 # The installer is unsigned. The plug-in bundles in its payload are signed ad hoc.
 set -e
 cd "$(dirname "$0")"
-V=0.0.5; OUT=build/out
+V=0.0.6; OUT=build/out
 W=$(mktemp -d "$PWD/build/.pkg.XXXXXX")
 trap 'rm -rf "$W"' EXIT
 CHOICES=""; OUTLINE=""; REFS=""
