@@ -233,6 +233,28 @@ double Core::parameter_value(unsigned index) const {
     if (index >= parameter_count()) return 0.0;
     return Parameters[index].plain(publishedValues[index].load(std::memory_order_relaxed));
 }
+double Core::tail_seconds() const {
+    auto value = [this](unsigned id) {
+        const int i = parameter_index(id);
+        return i >= 0 ? parameter_value((unsigned)i) : 0.0;
+    };
+    // Voices: the slowest DEG release from full level, a ramp of 255 / rate + 1 ticks or a creep of 256 x rate ticks,
+    // after the key-off delay. 0.6 s covers the VCA smoothing, filters and chorus (measured 0.51 s at release 0).
+    int ticks = 0;
+    for (unsigned id : {56u, 66u, 76u}) {
+        const int v = std::clamp((int)std::lround(value(id)), 0, 31), rate = p800::deg_rate(v);
+        ticks = std::max(ticks, v < 25 ? 255 / rate + 1 : 256 * rate);
+    }
+    double tail = p800::DEG_LOFF + ticks * p800::DEG_TICK + 0.6;
+    if (pure) return tail;
+    // Effects to -120 dB: 20 dB under the silence threshold, as the tank and delay inputs can exceed full scale.
+    constexpr double Floor = 1e-6;
+    if (value(100) >= 0.5) tail += p800fx::delay_tail_seconds(value(102) / 99.0, value(103) / 99.0, Floor);
+    if (value(110) >= 0.5)
+        tail += p800fx::reverb_tail_seconds((int)std::lround(value(111)), value(112) / 99.0, value(113) / 99.0,
+                                            value(116) / 99.0, Floor);
+    return tail;
+}
 bool Core::set_host_parameter(unsigned index, double value) {
     if (index >= parameter_count() || !std::isfinite(value)) return false;
     const auto& parameter = Parameters[index];

@@ -203,6 +203,10 @@ public:
     void reset();
     unsigned parameter_count() const { return pure ? PureParameterCount : ParameterCount; }
     int parameter_index(unsigned id) const;
+    // How long the output can keep sounding after the last note-off for the current settings (seconds, without the
+    // output latency): the slowest DEG release plus the delay and reverb tails, an upper bound for the -100 dBFS
+    // silence a host waits for. Lock-free; callable from the main and audio threads.
+    double tail_seconds() const;
     double parameter_value(unsigned index) const;
     double panel_parameter_value(unsigned index) const {
         return index < ParameterCount ? Parameters[index].plain(panelValues[index].load(std::memory_order_relaxed)) : 0.0;

@@ -44,6 +44,9 @@ struct ParaPlugin {
     para::Core* core = nullptr;
     const clap_host_params_t* hostParams = nullptr;
     const clap_host_state_t* hostState = nullptr;
+    const clap_host_tail_t* hostTail = nullptr;
+    double sampleRate = 48000;
+    uint32_t reportedTail = 0;                     // audio thread: the tail the host was last told about
     std::atomic<unsigned> mainUpdates{0};
     enum class GestureStage { Begin, Value, End };
     GestureStage gestureStage = GestureStage::Begin;
@@ -373,6 +376,16 @@ static void param_flush(const clap_plugin_t* p, const clap_input_events_t* in, c
 static const clap_plugin_params_t PARAMS = {param_count, param_info, param_value, param_to_text, param_from_text, param_flush};
 static uint32_t latency(const clap_plugin_t*) { return (uint32_t)para::Core::latency_samples(); }
 static const clap_plugin_latency_t LATENCY = {latency};
+// Tail: release and effect decay for the current settings at the active sample rate, plus the output latency.
+static uint32_t tail_samples(const ParaPlugin* pl) {
+    const double samples = std::ceil(pl->core->tail_seconds() * pl->sampleRate) + para::Core::latency_samples();
+    return (uint32_t)std::clamp(samples, 0.0, (double)INT32_MAX - 1);
+}
+static uint32_t tail_get(const clap_plugin_t* p) {
+    const ParaPlugin* pl = P(p);
+    return pl && pl->core ? tail_samples(pl) : 0;
+}
+static const clap_plugin_tail_t TAIL = {tail_get};
 
 // ---------------------------------------------------------------- plugin
 static bool pl_init(const clap_plugin_t* p) {
@@ -383,6 +396,7 @@ static bool pl_init(const clap_plugin_t* p) {
         if (pl->host && pl->host->get_extension) {
             pl->hostParams = (const clap_host_params_t*)pl->host->get_extension(pl->host, CLAP_EXT_PARAMS);
             pl->hostState = (const clap_host_state_t*)pl->host->get_extension(pl->host, CLAP_EXT_STATE);
+            pl->hostTail = (const clap_host_tail_t*)pl->host->get_extension(pl->host, CLAP_EXT_TAIL);
         }
         pl->core = new para::Core(PARA_PURE != 0);
         pl->core->parameters_changed = [pl](bool record) {
@@ -413,6 +427,8 @@ static bool pl_activate(const clap_plugin_t* p, double sr, uint32_t minFrames, u
     if (minFrames == 0 || maxFrames < minFrames) return false;
     try {
         core->set_sample_rate(sr);
+        P(p)->sampleRate = sr;
+        P(p)->reportedTail = tail_samples(P(p));
         return true;
     } catch (...) {
         return false;
@@ -491,6 +507,10 @@ static clap_process_status pl_process(const clap_plugin_t* p, const clap_process
         }
         send_ended_notes(pl, pr->out_events);
         if (pl->core->poll_param_ui()) request_main(pl, 1);
+        if (pl->hostTail && pl->hostTail->changed) {   // [audio-thread]: tell the host when settings change the tail
+            const uint32_t tail = tail_samples(pl);
+            if (tail != pl->reportedTail) { pl->reportedTail = tail; pl->hostTail->changed(pl->host); }
+        }
         return CLAP_PROCESS_CONTINUE;
     } catch (...) {
         return CLAP_PROCESS_ERROR;
@@ -501,6 +521,7 @@ static const void* pl_get_extension(const clap_plugin_t*, const char* id) {
     if (!strcmp(id, CLAP_EXT_AUDIO_PORTS)) return &AUDIO_PORTS;
     if (!strcmp(id, CLAP_EXT_NOTE_PORTS)) return &NOTE_PORTS;
     if (!strcmp(id, CLAP_EXT_LATENCY)) return &LATENCY;
+    if (!strcmp(id, CLAP_EXT_TAIL)) return &TAIL;
     if (!strcmp(id, CLAP_EXT_PARAMS)) return &PARAMS;
     if (!strcmp(id, CLAP_EXT_STATE)) return &STATE;
     if (!strcmp(id, CLAP_EXT_GUI)) return &GUI;

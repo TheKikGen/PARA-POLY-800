@@ -110,6 +110,32 @@ struct Tank {
     }
 };
 
+// Reverb tank law shared by the processor and the tail estimate: delay-length factor and loop decay per type.
+inline double reverb_scale(int type, double size) { return type == 0 ? 0.55 + 0.45 * size : type == 1 ? 0.9 + 0.8 * size : 1.4 + 1.2 * size; }
+inline double reverb_decay(int type, double size) { return type == 0 ? 0.45 + 0.45 * size : type == 1 ? 0.6 + 0.33 * size : 0.75 + 0.22 * size; }
+inline double delay_time_seconds(double time) { return 0.01 * std::pow(200.0, std::clamp(time, 0.0, 1.0)); }
+
+// Upper bounds on how long each effect rings after its input stops, until it is below `floor` (linear, re. full scale).
+// All arguments are normalised 0..1 like the panel values. Every filter in the loops has gain <= 1, so the loop gain
+// bounds the decay: delay 0.95 x feedback per pass of the delay time; reverb `decay` twice per pass of the longer tank
+// half (plus its modulation excursion), after the pre-delay and input diffusers. Shimmer feeds an octave of the tank
+// back in, so its decay is not bounded by the loop gain alone: full shimmer lengthened the measured Cloud tail by
+// 17 % (133.6 -> 157.2 s at size 99); the estimate allows 25 %.
+inline double delay_tail_seconds(double time, double feedback, double floor) {
+    const double g = 0.95 * std::clamp(feedback, 0.0, 1.0), period = delay_time_seconds(time);
+    const double passes = g > 1e-3 ? std::ceil(std::log(floor) / std::log(g)) : 1.0;
+    return period * (passes + 1);
+}
+inline double reverb_tail_seconds(int type, double size, double predelay, double shimmer, double floor) {
+    type = std::clamp(type, 0, 2); size = std::clamp(size, 0.0, 1.0);
+    const double scale = reverb_scale(type, size), decay = reverb_decay(type, size);
+    const double half = (908 + 4217 + 2656 + 3163 + 24) * scale / 29761.0;
+    const double diffusers = (142 + 107 + 379 + 277) * scale / 29761.0;
+    double halves = std::ceil(std::log(floor) / (2 * std::log(decay)));
+    if (type == 2) halves *= 1 + 0.25 * std::clamp(shimmer, 0.0, 1.0);
+    return 0.2 * std::clamp(predelay, 0.0, 1.0) + diffusers + (halves + 2) * half;
+}
+
 class FX {
 public:
     explicit FX(double rate = 48000) { set_sample_rate(rate); }
@@ -191,7 +217,7 @@ private:
     double toneTarget = 0, hpL = 0, hpR = 0, wowPhase = 0, flutterPhase = 0;
 
     double normalized(int index) const { return p[index] / 65535.0; }
-    double delay_seconds() const { return 0.01 * std::pow(200.0, normalized(DelayTime)); }
+    double delay_seconds() const { return delay_time_seconds(normalized(DelayTime)); }
     double ramp(int index, double target) {
         smooth[index] = flush_denorm(smooth[index] + alpha * (target - smooth[index]));
         return smooth[index];
@@ -256,8 +282,8 @@ private:
         const double mix = reverbGate * ramp(ReverbMix, normalized(ReverbMix));
         const double shim = ramp(ReverbShimmer, type == 2 ? normalized(ReverbShimmer) : 0);
         const double pre = ramp(ReverbPredelay, normalized(ReverbPredelay)) * 0.2 * sr;
-        const double scale = type == 0 ? 0.55 + 0.45 * size : type == 1 ? 0.9 + 0.8 * size : 1.4 + 1.2 * size;
-        const double decay = type == 0 ? 0.45 + 0.45 * size : type == 1 ? 0.6 + 0.33 * size : 0.75 + 0.22 * size;
+        const double scale = reverb_scale(type, size);
+        const double decay = reverb_decay(type, size);
         const double damping = std::clamp((type == 0 ? 0.05 : type == 1 ? 0.2 : 0.3) + 0.6 * damp, 0.0, 0.92);
         double wl, wr;
         tank.process(0.5 * (l + r), pre, scale, decay, damping, type == 2 ? 24.0 : 8.0, type == 2 ? 0.5 : 1.0, shim, wl, wr);
