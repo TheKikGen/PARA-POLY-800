@@ -737,9 +737,11 @@ void Core::handle(const Json& msg) {
         if (t == "preset") {
             stB = std::clamp(msg["b"].i(), 0, 25); stS = std::clamp(msg["s"].i(), 0, 63); stName = msg["name"].str();
             char led[16]; snprintf(led, sizeof led, "%c-%d", 'A' + stB, msg["num"].i(11)); stLed = led;
+            // A preset is a complete sound: a missing voice or fx section means their defaults, not whatever the
+            // instance held before (a new instance starts on A-11, which has its own reverb).
             apply_panel_parameters(msg["p"], ParameterGroup::Program, {}, false);
-            if (msg.has("voice")) apply_panel_parameters(msg["voice"], ParameterGroup::Voice, {}, false);
-            if (msg.has("fx")) apply_panel_parameters(msg["fx"], ParameterGroup::FX, {}, false);
+            apply_panel_parameters(msg["voice"], ParameterGroup::Voice, {}, false);
+            apply_panel_parameters(msg["fx"], ParameterGroup::FX, {}, false);
             parameterStateChanged.store(true, std::memory_order_relaxed);
             ++snapshot.presetRevision;
             publish();
@@ -815,8 +817,10 @@ bool Core::set_state(const std::string& d) {
             parameterStateChanged.store(true, std::memory_order_relaxed);
             ++snapshot.presetRevision;
         }
-        if (j.o.count("voice")) apply_panel_parameters(j["voice"], ParameterGroup::Voice, {}, false);
-        if (j.o.count("fx")) apply_panel_parameters(j["fx"], ParameterGroup::FX, {}, false);
+        // States saved without voice or fx (early versions) restore their defaults, as they did when a new
+        // instance started on the bare defaults, instead of inheriting the A-11 start-up program.
+        apply_panel_parameters(j["voice"], ParameterGroup::Voice, {}, false);
+        apply_panel_parameters(j["fx"], ParameterGroup::FX, {}, false);
         stB = std::clamp(j["b"].i(), 0, 25); stS = std::clamp(j["s"].i(), 0, 63);
         stLed = j.has("led") ? j["led"].str() : "INIT";
         stName = j.has("name") ? j["name"].str() : "INIT PROGRAM";
