@@ -12,6 +12,7 @@ Changes since 0.0.5 alpha.
 - **Sample-rate bound in the DCO**: `Dco::setSampleRate()` accepted any finite rate above 8 kHz, so a direct call with an absurd rate sized the chorus buffer from it. It now uses the same 8–768 kHz range as the FX and falls back to 48 kHz.
 - **Halfband decimator**: the even taps of the 99-tap decimator were computed as ~1e-17 instead of exactly zero, so all 99 were multiplied. They are now exact zeros and only the 50 non-zero taps run, with no modulo per tap. Renders are bit-identical (pure and EX at 44.1/48/96 kHz) and about 10 % faster.
 - **State validation**: `Core::set_state()` accepted any JSON object, so `{}` or `{"foo":1}` returned success, reset the program name and slot to INIT and set Volume to 0 dB. A state now needs a `prog` object (written by every version since 0.0.1), `voice`/`fx` must be objects when present, and anything else is rejected before the instance changes. Volume is restored only when the state carries it, so older states without `vol` keep the current volume.
+- **Editor callback race**: the macOS editor set and cleared `Core::js` without a lock while the host could restore state on another thread, and most panel replies read it unguarded (ThreadSanitizer reported a data race in `set_state()`). `Core::js` is now set through `set_js()` and read as a copy under its own `jsMutex`, then called outside the lock. The Windows editor still assigns `js` directly; that path is unchanged.
 
 # PARA/POLY-800 0.0.5 alpha
 

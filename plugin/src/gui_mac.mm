@@ -81,12 +81,12 @@ View* create(para::Core* core, const std::string& resources, uint32_t w, uint32_
         v->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         [v->web setValue:@NO forKey:@"drawsBackground"];
         __weak PP_WEBVIEW_CLASS* weak = v->web;
-        core->js = [weak](const std::string& s) {
+        core->set_js([weak](const std::string& s) {
             NSString* js = [NSString stringWithUTF8String:s.c_str()];
             if (!js && !s.empty()) js = [[NSString alloc] initWithBytes:s.data() length:s.size() encoding:NSISOLatin1StringEncoding];
             if (!js) return;
             dispatch_async(dispatch_get_main_queue(), ^{ WKWebView* wv = weak; if (wv) [wv evaluateJavaScript:js completionHandler:nil]; });
-        };
+        });
         if (!resources.empty()) {
             NSString* dir = [NSString stringWithUTF8String:resources.c_str()];
             if (dir && dir.length > 0) {
@@ -102,7 +102,7 @@ View* create(para::Core* core, const std::string& resources, uint32_t w, uint32_
 }
 void destroy(View* v) {
     if (!v) return;
-    if (v->core) v->core->js = nullptr;
+    if (v->core) v->core->set_js(nullptr);
     if (v->bridge) { v->bridge->core = nullptr; v->bridge->view = nil; }
     [v->web.configuration.userContentController removeScriptMessageHandlerForName:@"ab"];
     [v->web removeFromSuperview]; v->web = nil; v->bridge = nil;

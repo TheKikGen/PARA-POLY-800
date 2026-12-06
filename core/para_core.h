@@ -181,8 +181,20 @@ public:
 
     explicit Core(bool pure);
     ~Core();
-    // web view bridge (UI thread)
+    // web view bridge (UI thread). Set it with set_js(): the editor can open or close while the host restores
+    // state on another thread, so every read takes a copy under jsMutex and calls it outside the lock.
     std::function<void(const std::string&)> js;
+    void set_js(std::function<void(const std::string&)> callback) {
+        std::lock_guard<std::mutex> l(jsMutex);
+        js = std::move(callback);
+    }
+    std::function<void(const std::string&)> js_callback() {
+        std::lock_guard<std::mutex> l(jsMutex);
+        return js;
+    }
+    void call_js(const std::string& command) {
+        if (auto callback = js_callback()) callback(command);
+    }
     void handle(const Json& m);
     void handle_json(const std::string& m);
     // audio (render thread)
@@ -230,6 +242,7 @@ private:
     static constexpr unsigned Pending = 4;
     static_assert(std::atomic<unsigned>::is_always_lock_free);
     std::mutex controlMutex;
+    std::mutex jsMutex;   // guards js only; may be taken inside controlMutex, never the other way round
     ControlSnapshot snapshot;
     std::array<ControlSnapshot, 3> mailbox;
     std::atomic<unsigned> readySlot{1};

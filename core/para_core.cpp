@@ -543,7 +543,7 @@ void Core::send_parameter_values() {
     const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
     const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
     const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
-    if (js) js("hostParams(" + state_parameters(ParameterGroup::Program) + "," +
+    call_js("hostParams(" + state_parameters(ParameterGroup::Program) + "," +
                state_parameters(ParameterGroup::FX) + "," + state_parameters(ParameterGroup::Voice) + "," +
                json_num(tune) + "," + json_num(vol) + ")");
 }
@@ -591,7 +591,7 @@ void Core::do_import() {
         arr += prog_json(r.progs[i], num, shortBase + " " + std::to_string(num)); }
     arr += "]";
     if (!coreAlive->load(std::memory_order_acquire)) return;
-    if (js) js("imported({\"name\":" + json_quote(base) + ",\"msg\":" + json_quote(r.msg) + ",\"progs\":" + arr + "})");
+    call_js("imported({\"name\":" + json_quote(base) + ",\"msg\":" + json_quote(r.msg) + ",\"progs\":" + arr + "})");
 }
 
 void Core::handle_json(const std::string& msg) {
@@ -616,7 +616,7 @@ void Core::handle(const Json& msg) {
                                         ",\"vol\":" + json_num(vol) +
                                         ",\"state\":" + state_object_json() + "}";
             jsCmd = "hostInit(JSON.parse(" + json_quote(payload) + "))";
-            jsCallback = js;
+            jsCallback = js_callback();
         }
         if (jsCallback) jsCallback(jsCmd);
         return;
@@ -624,7 +624,7 @@ void Core::handle(const Json& msg) {
     if (t == "reload_user") {
         bool ok = false;
         const std::string user = read_locked_user_json(user_file(), firstUserBank, ok);
-        if (ok && js) js("hostUser(" + user + ")");
+        if (ok) call_js("hostUser(" + user + ")");
         return;
     }
     if (t == "import") { do_import(); return; }
@@ -683,19 +683,19 @@ void Core::handle(const Json& msg) {
             return false;
         }();
         if (conflict) {
-            if (js) js("hostUserConflict(" + std::to_string(index) + "," + std::to_string(slot) + "," + freshJson + ")");
+            call_js("hostUserConflict(" + std::to_string(index) + "," + std::to_string(slot) + "," + freshJson + ")");
             return;
         }
         if (!saved) {
-            if (js) js("hostUserWriteFailed()");
+            call_js("hostUserWriteFailed()");
             return;
         }
         if (wholeBank) {
-            if (js) js("hostUserBankSaved(" + std::to_string(index) + "," + freshJson + ")");
+            call_js("hostUserBankSaved(" + std::to_string(index) + "," + freshJson + ")");
             return;
         }
         if (patch.type == Json::Null) {
-            if (js) js("hostUserDeleted(" + freshJson + ")");
+            call_js("hostUserDeleted(" + freshJson + ")");
             return;
         }
         char ledBuf[16];
@@ -706,7 +706,7 @@ void Core::handle(const Json& msg) {
             stB = index; stS = slot; stLed = ledBuf; stName = savedName;
         }
         if (state_changed) state_changed();
-        if (js) js("hostUserSaved(" + std::to_string(index) + "," + std::to_string(slot) + "," + freshJson + "," +
+        call_js("hostUserSaved(" + std::to_string(index) + "," + std::to_string(slot) + "," + freshJson + "," +
                    json_quote(ledBuf) + "," + json_quote(savedName) + ")");
         return;
     }
@@ -806,14 +806,14 @@ bool Core::set_state(const std::string& d) {
         if (volIdx >= 0 && j.has("vol"))
             set_panel_parameter((unsigned)volIdx, bounded(j["vol"].num(), -96, MaxGainDb), false);
         publish();
-        if (js) {
+        jsCallback = js_callback();
+        if (jsCallback) {
             const double tune = tuneIdx >= 0 ? parameter_value((unsigned)tuneIdx) : 440.0;
             const double vol = volIdx >= 0 ? parameter_value((unsigned)volIdx) : 0.0;
             const std::string payload = "{\"state\":" + state_object_json() +
                                         ",\"tune\":" + json_num(tune) +
                                         ",\"vol\":" + json_num(vol) + "}";
             jsCmd = "hostState(JSON.parse(" + json_quote(payload) + "))";
-            jsCallback = js;
         }
     }
     if (jsCallback && !jsCmd.empty()) jsCallback(jsCmd);
