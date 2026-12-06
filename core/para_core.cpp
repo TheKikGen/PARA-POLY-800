@@ -782,7 +782,10 @@ std::string Core::get_state() {
 bool Core::set_state(const std::string& d) {
     if (d.size() > p8imp::MaxStateBytes) return false;
     const Json j = Json::parse(d);
-    if (j.type != Json::Obj) return false;
+    // Every saved state (0.0.1 onward) carries a "prog" object; anything else is not a PARA state and is
+    // rejected before it can touch the instance.
+    if (j.type != Json::Obj || !j.has("prog") || j["prog"].type != Json::Obj) return false;
+    if ((j.has("voice") && j["voice"].type != Json::Obj) || (j.has("fx") && j["fx"].type != Json::Obj)) return false;
     std::string jsCmd;
     std::function<void(const std::string&)> jsCallback;
     {
@@ -800,7 +803,7 @@ bool Core::set_state(const std::string& d) {
         const int tuneIdx = parameter_index(90), volIdx = parameter_index(91);
         if (tuneIdx >= 0 && j.has("a4"))
             set_panel_parameter((unsigned)tuneIdx, bounded(j["a4"].num(440), 415, 465, 440), false);
-        if (volIdx >= 0)
+        if (volIdx >= 0 && j.has("vol"))
             set_panel_parameter((unsigned)volIdx, bounded(j["vol"].num(), -96, MaxGainDb), false);
         publish();
         if (js) {
