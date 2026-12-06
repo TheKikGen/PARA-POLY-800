@@ -267,8 +267,10 @@ function confirm2(key,msg,go){if(armed===key){armed='';go()}else{armed=key;toast
 function setBank(b){CB=b;const s=BK[b].findIndex(x=>x);if(s>=0)load(b,s);else{CS=0;drawList()}}
 pdn.onclick=()=>step1(-1); pup.onclick=()=>step1(1);
 bankb.onclick=()=>{for(let k=1;k<=26;k++){const b=(CB+k)%26;if(BK[b].some(x=>x)){setBank(b);return}}};
-presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');const on=pdrawer.classList.contains('on');presb.classList.toggle('on',on);setb.classList.remove('on');if(on)post({t:'reload_user'})};
-setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
+// A closed drawer only slides off screen, so a focused field inside it would keep the host's keys: blur it.
+function blurDrawers(){for(const el of [pnm,psearch])if(document.activeElement===el)el.blur()}
+presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');const on=pdrawer.classList.contains('on');presb.classList.toggle('on',on);setb.classList.remove('on');if(on)post({t:'reload_user'});else blurDrawers()};
+setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');blurDrawers();setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
 initb.onclick=()=>{CUR=Object.assign({},INIT);if(!PURE_V)VS.v_gain=0;led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'init',led:'INIT',name:'INIT PROGRAM',p:CUR,voice:VS});paintP()};
 panicb.onclick=()=>post({t:'panic'});
 psv.onclick=()=>{if(FAC.has(CB)){toastMsg('BANK '+LET[CB]+' IS FACTORY - CHOOSE A USER BANK');return}

@@ -79,7 +79,9 @@ View* create(para::Core* core, const std::string& resources, uint32_t w, uint32_
         }
         v->bridge->view = v->web;
         v->web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [v->web setValue:@NO forKey:@"drawsBackground"];
+        // drawsBackground is not public WKWebView API; if a future macOS drops the key, keep the opaque view
+        // instead of failing the whole editor.
+        @try { [v->web setValue:@NO forKey:@"drawsBackground"]; } @catch (NSException*) {}
         __weak PP_WEBVIEW_CLASS* weak = v->web;
         core->set_js([weak](const std::string& s) {
             NSString* js = [NSString stringWithUTF8String:s.c_str()];

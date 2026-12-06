@@ -17,6 +17,7 @@ Changes since 0.0.5 alpha.
 - **macOS Debug builds**: the plugin library forced `-O2` in every configuration, which defeated Debug and sanitizer builds. It now applies only outside Debug (the Windows `/O2` flag is unchanged).
 - **Volume 0 dB mark**: the mark under the Volume slider stayed at 83.33 % after the range widened from −30…+6 dB to −96…+6 dB in 0.0.3, so it pointed at about −11 dB. It now sits at 96/102 of the slider, along the thumb's travel.
 - **PARA → POLY switch**: chains 2–8 are not rendered in paraphonic mode, so switching back to polyphonic revived the signal and DEG3 state they held when POLY was last used. A chord played in POLY, then PARA, then POLY again with no key held gave a full-scale (0.94) burst. Chains that open on a layout change now start from cleared signal and envelope state; renders without layout changes are bit-identical.
+- **macOS editor robustness**: closing the Presets or Settings drawer now blurs the search and name fields, since a closed drawer only slides off screen and a field left focused there would keep the host's keyboard shortcuts. The transparent-background setup uses a non-public WebKit key and is now wrapped so that, should a future macOS drop it, the editor still opens with an opaque background.
 
 # PARA/POLY-800 0.0.5 alpha
 
