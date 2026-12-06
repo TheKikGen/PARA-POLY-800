@@ -41,7 +41,7 @@ cat > "$W/dist.xml" <<XML
   PARA/POLY-800EX  with extensions (poly VCFs, unison, MG1, delay, reverb)
 CLAP, VST3 and AU, installed to /Library/Audio/Plug-Ins.
 
-Version $V fixes EX MG1 16 Hz infrasound, Panic All Sound Off, dense-chord DIP queue capacity, soft-knee output gain staging, VST3 sample-rate validation, and wrapper ABI safety.
+Version $V keeps the output under 0 dBTP with a transparent true-peak limiter, reports the release and effect tail to the host, starts new instances on preset A-11, and fixes the PARA -> POLY switch burst, delay/reverb after reset, typed parameter values and state validation.
 
 DSP by mtzvfilm - ig: mtzv_film
 Free software under the GNU GPL v3.0. Not affiliated with or endorsed by Korg Inc.;
