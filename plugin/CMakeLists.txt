@@ -123,7 +123,17 @@ function(para_plugin TARGET OUTNAME PURE AUSUB)
                 COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/VST3/${OUTNAME}.vst3/Contents/Resources
                 COMMAND ${CMAKE_COMMAND} -E copy_directory ${RES} ${PI}/Components/${OUTNAME}.component/Contents/Resources)
         endif()
-        add_custom_target(${TARGET}_resources ALL ${RES_CMDS} COMMENT "${OUTNAME}: panel and licences into the bundles")
+        # The linker signs only the executable; the resources added above leave the bundle without a sealed signature,
+        # which hosts may refuse to load. Sign every bundle ad hoc afterwards, as make_pkg.sh does for the installer.
+        set(BUNDLES ${CMAKE_BINARY_DIR}/out/${OUTNAME}.clap ${CMAKE_BINARY_DIR}/out/${OUTNAME}.vst3
+                    ${CMAKE_BINARY_DIR}/out/${OUTNAME}.component)
+        if(PARA_COPY_AFTER_BUILD)
+            list(APPEND BUNDLES ${PI}/CLAP/${OUTNAME}.clap ${PI}/VST3/${OUTNAME}.vst3 ${PI}/Components/${OUTNAME}.component)
+        endif()
+        foreach(bundle IN LISTS BUNDLES)
+            list(APPEND RES_CMDS COMMAND codesign --force --sign - ${bundle})
+        endforeach()
+        add_custom_target(${TARGET}_resources ALL ${RES_CMDS} COMMENT "${OUTNAME}: panel and licences into the bundles, ad-hoc signature")
         add_dependencies(${TARGET}_resources ${TARGET}_clap ${TARGET}_vst3 ${TARGET}_auv2)
     endif()
 endfunction()
