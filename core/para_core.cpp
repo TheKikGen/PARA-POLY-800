@@ -202,6 +202,7 @@ void Core::reset() {
     }
     eng.reset();
     if (!pure) fx.reset();
+    truePeak.reset();
 }
 int Core::parameter_index(unsigned id) const {
     for (unsigned i = 0; i < parameter_count(); ++i)
@@ -291,6 +292,8 @@ void Core::set_sample_rate(double s) {
     begin_block();
     sync_host_parameters();
     if (!pure) fx.reset();
+    truePeak.set_sample_rate(s);
+    truePeak.reset();
     outputGain = output_gain(volume, presetGain);
 }
 void Core::render(float* L, float* R, int n) {
@@ -318,9 +321,12 @@ void Core::render(float* L, float* R, int n) {
         if (std::isfinite(left) && std::isfinite(right)) { L[i] = soft_limit(left); R[i] = soft_limit(right); }
         else { L[i] = R[i] = 0; invalid = true; }
     }
+    // The soft limiter bounds samples; this bounds the reconstructed waveform between them (<= 0 dBTP).
+    truePeak.process(L, R, n);
     if (invalid) {
         eng.clear_signal_state();
         if (!pure) fx.reset();
+        truePeak.reset();
     }
     collect_ended_notes();
 }
@@ -380,6 +386,7 @@ void Core::all_sound_off() {
     }
     eng.allSoundOff();
     if (!pure) fx.reset();
+    truePeak.reset();
 }
 void Core::clap_note_on(int port, int channel, int key, int32_t id) {
     if (port != 0 || channel < 0 || channel >= 16 || key < 0 || key >= 128 || id < -1) return;

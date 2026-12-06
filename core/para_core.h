@@ -15,6 +15,7 @@
 #include <vector>
 #include "../engine/p800_dco.h"
 #include "../engine/p800_fx.h"
+#include "../engine/p800_tplimit.h"
 #include "json.h"
 
 namespace para {
@@ -205,6 +206,8 @@ public:
     std::function<void(bool)> parameters_changed;
     std::function<void()> state_changed;
     void render(float* L, float* R, int n);
+    // Total output latency reported to hosts: oscillator/decimator delay plus the true-peak limiter look-ahead.
+    static constexpr int latency_samples() { return p800::Dco::latencyHostSamples() + p800::TruePeakLimiter::latency(); }
     void note(int key, bool on);
     void clap_note_on(int port, int channel, int key, int32_t id);
     void clap_note_end(int port, int channel, int key, int32_t id, bool choke);
@@ -243,7 +246,7 @@ private:
     uint64_t paramUiMs = 0;
 
     bool pure;
-    p800::Dco eng; p800fx::FX fx;
+    p800::Dco eng; p800fx::FX fx; p800::TruePeakLimiter truePeak;
     p800::Prog program;
     p800::VoiceCfg voiceConfig;
     float volume = 1, presetGain = 1;

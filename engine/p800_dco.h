@@ -584,7 +584,7 @@ public:
         }
         p.chorus = chorus;
     }
-    static int latencyHostSamples() { return (Blep::Z + 49) / 2; }   // BLEP delay + decimator group delay
+    static constexpr int latencyHostSamples() { return (Blep::Z + 49) / 2; }   // BLEP delay + decimator group delay
 
     void setVoiceCfg(const VoiceCfg& c) {
         const bool re = c.mode != vc.mode || c.type != vc.type || c.unin != vc.unin;

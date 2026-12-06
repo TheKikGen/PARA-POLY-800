@@ -360,7 +360,7 @@ static void param_flush(const clap_plugin_t* p, const clap_input_events_t* in, c
     } catch (...) {}
 }
 static const clap_plugin_params_t PARAMS = {param_count, param_info, param_value, param_to_text, param_from_text, param_flush};
-static uint32_t latency(const clap_plugin_t*) { return p800::Dco::latencyHostSamples(); }
+static uint32_t latency(const clap_plugin_t*) { return (uint32_t)para::Core::latency_samples(); }
 static const clap_plugin_latency_t LATENCY = {latency};
 
 // ---------------------------------------------------------------- plugin
