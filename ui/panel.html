@@ -271,7 +271,7 @@ bankb.onclick=()=>{for(let k=1;k<=26;k++){const b=(CB+k)%26;if(BK[b].some(x=>x))
 function blurDrawers(){for(const el of [pnm,psearch])if(document.activeElement===el)el.blur()}
 presb.onclick=()=>{pdrawer.classList.toggle('on');sdrawer.classList.remove('on');const on=pdrawer.classList.contains('on');presb.classList.toggle('on',on);setb.classList.remove('on');if(on)post({t:'reload_user'});else blurDrawers()};
 setb.onclick=()=>{sdrawer.classList.toggle('on');pdrawer.classList.remove('on');blurDrawers();setb.classList.toggle('on',sdrawer.classList.contains('on'));presb.classList.remove('on')};
-initb.onclick=()=>{CUR=Object.assign({},INIT);if(!PURE_V)VS.v_gain=0;led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'init',led:'INIT',name:'INIT PROGRAM',p:CUR,voice:VS});paintP()};
+initb.onclick=()=>{CUR=Object.assign({},INIT);if(!PURE_V){VS.v_gain=0;FXS=Object.assign({},FXDEF)}led.textContent='INIT';pname.textContent='INIT PROGRAM';post({t:'init',led:'INIT',name:'INIT PROGRAM',p:CUR,voice:VS,fx:FXS});paintP()};
 panicb.onclick=()=>post({t:'panic'});
 psv.onclick=()=>{if(FAC.has(CB)){toastMsg('BANK '+LET[CB]+' IS FACTORY - CHOOSE A USER BANK');return}
  const nm=(pnm.value||'NEW PATCH').toUpperCase().slice(0,16),

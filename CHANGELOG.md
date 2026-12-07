@@ -4,6 +4,7 @@
 - **Reverb damping at high sample rates**: the tank's damping one-pole was applied per sample without scaling, so above 48 kHz the reverb was brighter and rang longer (Cloud, size 99, shimmer full, damping 0: -40 dB instead of -53 dB after 80 s at 192 kHz). Its pole is now scaled from 48 kHz; 48 kHz is unchanged, 96 and 192 kHz decay within about 2 dB of it. The tank stays bounded at full shimmer (peak below 0.96 at 48..192 kHz).
 - **Tail with the chorus on**: the tail estimate allowed 0.6 s after the release, but the chorus compander and its BBD floor ring on (1.74 s to -120 dBFS at 48 kHz, 2.08 s at 768 kHz, release 0). With the chorus on the allowance is now 2.2 s.
 - **Tail notifications**: the reported tail is rounded up to a quarter-octave grid, so automating delay or reverb controls notifies the host a few dozen times over a control's range instead of in every block.
+- **Init in EX resets the effects**: Init restored only the Poly-800 program (and EX gain), so the delay and reverb of the previous sound (e.g. A-11's hall on a new instance) stayed on. It now also returns delay and reverb to their defaults (both off).
 - **macOS editor class names**: the fallback `PARA_VERSION_ID` outside CMake was still `0_0_5`.
 
 # PARA/POLY-800 0.1 beta

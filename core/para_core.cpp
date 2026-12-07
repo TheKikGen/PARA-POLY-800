@@ -776,6 +776,8 @@ void Core::handle(const Json& msg) {
             stName = msg.has("name") ? msg["name"].str() : "INIT PROGRAM";
             apply_panel_parameters(msg["p"], ParameterGroup::Program, {}, false);
             if (!pure && msg.has("voice")) apply_panel_parameters(msg["voice"], ParameterGroup::Voice, "v_gain", false);
+            // Init also clears the effects (EX): a missing fx section means their defaults, as for a preset.
+            if (!pure) apply_panel_parameters(msg["fx"], ParameterGroup::FX, {}, false);
             parameterStateChanged.store(true, std::memory_order_relaxed);
             ++snapshot.presetRevision;
             publish();
