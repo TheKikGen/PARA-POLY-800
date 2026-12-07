@@ -298,6 +298,11 @@ inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
 // swing matched to the unit at depths 1..4, freq 0 and 8), VCF path smoothed at ~20 Hz (freq 15 swings more than
 // the pitch path's 13 Hz smoothing gives).
 constexpr double MG_VCF_LP = 20.0;   // Hz, smoothing of the MG on the VCF path (less than the pitch path)
+// master clock FM noise (POLY800_CALIB analysis/jitter_psd.py, sessions dco_v1 a+b, 1204 notes, 07.12.2026): every footage
+// and note shows the same edge timing jitter, i.e. the shared master clock; fractional frequency noise S_y(f)
+// ~1.3e-10 /Hz to ~10 Hz, then a ~2.4e-11 /Hz shelf to at least 100 Hz -> two first-order low-passed white FM (OU)
+// processes, rms sqrt(S fc pi / 2): 4.5e-5 + 7.6e-5. Levels tuned on the residual between harmonics (dco_study). Part of the unit's drift (drift >= 1); drift 0 = a perfectly stable clock.
+constexpr double JIT_S0 = 1.3e-10, JIT_FC = 10.0, JIT_S1 = 2.4e-11, JIT_FC1 = 150.0;
 // refit 28.11 on fenv2 + vcf3 (analysis/vcf_ceff.json, docs/LOG.md): up rms 1.96 -> 1.14 steps, down 1.08 -> 0.90
 constexpr double EG3_UP[2] = {7.9362, 0.9339}, EG3_DN[2] = {-7.9857, 3.3561}, MG_VCF_STEP = 7.5;
 // lower limit of the summed cutoff (knob + KBD + EG + MG), in cutoff steps of the fc law (recordings/vcf3 41..48: EG down
@@ -386,6 +391,8 @@ public:
         fs = 2 * hostRate;
         mgPitchAlpha = 1 - std::exp(-2 * PI * MG_LP / fs);
         mgVcfAlpha = 1 - std::exp(-2 * PI * MG_VCF_LP / fs);
+        jitA = std::exp(-2 * PI * JIT_FC * 16 / fs); jitB = std::sqrt(JIT_S0 * JIT_FC * PI / 2) * std::sqrt(1 - jitA * jitA);
+        jitA1 = std::exp(-2 * PI * JIT_FC1 * 16 / fs); jitB1 = std::sqrt(JIT_S1 * JIT_FC1 * PI / 2) * std::sqrt(1 - jitA1 * jitA1);
         chAttack = 1 - std::exp(-1 / (0.005 * hostRate));
         chRelease = 1 - std::exp(-1 / (0.060 * hostRate));
         chMixAlpha = chAttack;
@@ -738,7 +745,7 @@ private:
     double lvTab[32]; double lvCur[2] = {1, 1};
     double aCut = 0.001, resonanceTarget = 0, mgPitchAlpha = 0, mgVcfAlpha = 0;
     VoiceCfg vc; int nChains = 1; bool stereo = false; std::vector<int> stack; double outL = 0, outR = 0;
-    double driftCom = 0, driftV[16] = {};
+    double driftCom = 0, driftV[16] = {}, jitY = 0, jitA = 0, jitB = 0, jitY1 = 0, jitA1 = 0, jitB1 = 0;
     Blep blep;
     std::vector<double> dec, hist, histR; std::vector<int> decTaps; int hpos = 0, apos = 0;
     uint64_t rng;
@@ -906,6 +913,10 @@ private:
                 }
             }
         }
+        if (vc.drift > 0) {   // master clock FM noise, updated every 16 internal samples
+            if ((nInt & 15) == 0) { jitY = jitA * jitY + jitB * gauss(); jitY1 = jitA1 * jitY1 + jitB1 * gauss(); }
+            clk *= 1.0 + jitY + jitY1;
+        } else jitY = jitY1 = 0;
         if (a4 != a4Cached) { a4Cached = a4; ver++; }
         const int nch = p.dbl ? 2 : 1;
         for (int c = 0; c < nch; c++) lvCur[c] += aLvl * (lvTab[std::clamp(p.level[c], 0, 31)] - lvCur[c]);
