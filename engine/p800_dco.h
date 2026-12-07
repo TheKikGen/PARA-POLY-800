@@ -292,16 +292,18 @@ private:
 };
 
 // MG (recordings/mgx: every value; tools/p8_mgx.py, analysis/mgx.json, mg_law2.json): one global triangle LFO,
-// rate = 0.36912 Hz x N(freq), N = {1,2,3,4,6,8,11,14,17,21,25,30,36,43,52,62} (all 16 within 0.5 %); smoothed by
+// rate = MG_UNIT x N(freq), N = {1,2,3,4,6,8,11,14,17,21,25,30,36,43,52,62} (all 16 within 0.5 %); smoothed by
 // a 1-pole low-pass at MG_LP; pitch modulation symmetric in CENTS (exponential): +-MG_DC(depth) cents at the
 // triangle peak (before smoothing; predicts the whole rate sweep within 1.5 cents). Delay: on at once after
 // MG_DELAY0 + MG_DELAY x steps; the first key restarts the delay and the triangle WAITS at phase 0 until the delay ends
 // (POLY800_CALIB mg_v1, 07.12.2026: the first peak always comes a quarter period after the gate opens). Refit there on
 // the cents curves around the onset (delay 4 / 8 / 15 x 2 notes): free-running triangle, 85.3 ms steps: rms 45.4 c;
 // waiting triangle: 9.3 c; + 84.5 ms steps from 6 ms: 4.8 c. Holdout (delay 6 / 8 x 3 notes): 58.1 -> 4.4 c.
-// MG_LP refit 13.05 -> 14.0 Hz on POLY800_CALIB mg_v1 (07.12.2026, pitch depth vs rate 0.37..23 Hz, 15 programs x 2 notes):
-// unit / PARA depth -1 mean +2.26 -> +0.44 %, rms 3.14 -> 1.65 %; holdout +2.62 -> +0.94 %, rms 2.83 -> 1.67 %.
-constexpr double MG_UNIT = 0.36912, MG_LP = 14.0, MG_DELAY = 0.0845, MG_DELAY0 = 0.006;
+// MG_LP refit 13.05 -> 14.5 Hz on POLY800_CALIB mg_v1 (07.12.2026, pitch depth vs rate 0.37..23 Hz, 15 programs x 2 notes,
+// with MG_UNIT below): unit / PARA depth -1 mean +2.26 -> -0.09 %, rms 3.14 -> 1.90 %; holdout +2.62 -> +0.00 %, rms 2.83 -> 1.05 %.
+// MG_UNIT refit 0.36912 -> 0.37034 Hz (x1.0033) on POLY800_CALIB mg_v1 (07.12.2026, rate from cents-curve zero crossings,
+// freq 3 / 8 / 9 / 12 / 15: unit / PARA 1.0032..1.0036, sd <= 0.005 Hz); holdout freq 10 (not in the fit): 1.0034.
+constexpr double MG_UNIT = 0.37034, MG_LP = 14.5, MG_DELAY = 0.0845, MG_DELAY0 = 0.006;
 constexpr int MG_N[16] = {1, 2, 3, 4, 6, 8, 11, 14, 17, 21, 25, 30, 36, 43, 52, 62};
 constexpr double MG_DC[16] = {0.0, 12.5, 26.0, 38.3, 52.2, 63.9, 76.2, 86.9, 99.9, 110.0, 120.8, 130.7, 142.1, 152.4, 162.1, 171.6};
 inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
@@ -313,10 +315,12 @@ inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
 // MG -> VCF (recordings/fill/mgvcf, analysis/mg_vcf_swing.json): 7.5 cutoff steps per depth unit (engine band-energy
 // swing matched to the unit at depths 1..4, freq 0 and 8), VCF path smoothed at ~20 Hz (freq 15 swings more than
 // the pitch path's 13 Hz smoothing gives).
-// MG_VCF_LP refit 20 -> 14 Hz (= MG_LP: one shared smoothing) on POLY800_CALIB mg_v1 (07.12.2026, H1 / H3 level curves of
-// 14 MG -> VCF programs x 2 notes, floor -55 dB re anchor): rms 3.97 -> 3.40 dB; holdout 3.88 -> 2.94 dB. The deeper notches
-// in PARA at depth 15 are below the measurement floor (unit H3 there is noise, ~ -75 dB re anchor), not a model error.
-constexpr double MG_VCF_LP = 14.0;   // Hz, smoothing of the MG on the VCF path
+// MG -> VCF: a pure delay MG_VCF_DLY then a 1-pole low-pass MG_VCF_LP (the unit's sweeps lag the pitch path by ~7 ms).
+// Fitted on POLY800_CALIB mg_v1 (07.12.2026, H1 / H3 level curves of 14 MG -> VCF programs x 2 notes, floor -55 dB re anchor,
+// MG_UNIT below): 20 Hz / 0 ms 5.52 dB rms, 14 / 0 4.29, 25 Hz / 7 ms 2.69 dB (plateau 20..30 Hz / 6..7 ms); holdout
+// 14 / 0 3.76 -> 2.34 dB. The deeper notches in PARA at depth 15 are below the measurement floor (unit H3 there is noise,
+// ~ -75 dB re anchor), not a model error.
+constexpr double MG_VCF_LP = 25.0, MG_VCF_DLY = 7.0e-3;
 // master clock FM noise (POLY800_CALIB analysis/jitter_psd.py, sessions dco_v1 a+b, 1204 notes, 07.12.2026): every footage
 // and note shows the same edge timing jitter, i.e. the shared master clock; fractional frequency noise S_y(f)
 // ~1.3e-10 /Hz to ~10 Hz, then a ~2.4e-11 /Hz shelf to at least 100 Hz -> two first-order low-passed white FM (OU)
@@ -915,7 +919,9 @@ private:
         {   // MG: triangle -> 1-pole LP -> linear frequency modulation of the master clock
             const double a1 = mgPitchAlpha, a2 = mgVcfAlpha;
             double w2 = mgStep(mg2, p.mgFreq, vc.mgsync, vc.mg2wave);
-            mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2 - mg2.lpV); gateStep(mg2, false);
+            double w2v = w2;   // MG -> VCF reads the wave MG_VCF_DLY earlier (deterministic waves; S/H undelayed)
+            if (MG_VCF_DLY > 0 && vc.mg2wave != 4) { Mg t = mg2; t.ph -= (vc.mgsync ? tempo / 60.0 / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)] : mg_rate(p.mgFreq)) * MG_VCF_DLY; t.ph -= std::floor(t.ph); w2v = mgWave(t, vc.mg2wave); }
+            mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2v - mg2.lpV); gateStep(mg2, false);
             if (mg2.wait > 0 && !vc.mgsync && !mgPerVoice()) mg2.ph = 0;   // the unit's MG waits at phase 0 during the delay (MG_DELAY note)
             double cents = mg2.g * MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
             if (vc.mg1dco1 || vc.mg1dco2 || vc.mg1vcf || vc.mg1amp) {
