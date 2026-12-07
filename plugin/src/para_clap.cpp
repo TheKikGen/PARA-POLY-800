@@ -378,7 +378,10 @@ static uint32_t latency(const clap_plugin_t*) { return (uint32_t)para::Core::lat
 static const clap_plugin_latency_t LATENCY = {latency};
 // Tail: release and effect decay for the current settings at the active sample rate, plus the output latency.
 static uint32_t tail_samples(const ParaPlugin* pl) {
-    const double samples = std::ceil(pl->core->tail_seconds() * pl->sampleRate) + para::Core::latency_samples();
+    // Rounded up to a quarter-octave grid: never shorter than the estimate, and automating a delay or reverb control
+    // changes the reported tail (and notifies the host) a few dozen times over its whole range instead of every block.
+    double samples = std::ceil(pl->core->tail_seconds() * pl->sampleRate) + para::Core::latency_samples();
+    if (samples > 1) samples = std::max(samples, std::ceil(std::exp2(std::ceil(4.0 * std::log2(samples)) / 4.0)));
     return (uint32_t)std::clamp(samples, 0.0, (double)INT32_MAX - 1);
 }
 static uint32_t tail_get(const clap_plugin_t* p) {

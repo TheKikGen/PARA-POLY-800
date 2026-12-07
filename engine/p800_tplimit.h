@@ -63,13 +63,17 @@ private:
     // contiguous and the interpolator loops vectorise.
     static constexpr int Hist = Taps;
     static constexpr int DelayLen = Latency + 1;
+    // pos wraps at a common multiple of every ring length (32, 48, 33, 32), so each ring index is unchanged and pos
+    // never overflows (an unbounded int counter overflowed after 2^31 samples: 12.4 h at 48 kHz, 47 min at 768 kHz).
+    static constexpr int Period = 1056;
+    static_assert(Period % Hist == 0 && Period % DelayLen == 0 && Period % (W + 1) == 0 && Period % W == 0, "ring period");
     alignas(16) std::array<std::array<float, Taps>, Phases> h{};   // h[p][k]: phase p (1..7 used), tap k
     float l1 = 1.0f;                                                // largest sum |h| over the phases (fast bound)
     alignas(16) std::array<float, 2 * Hist> xl{}, xr{};
     std::array<double, W + 1> req{};   // requirement per interval, the last W + 1 intervals
     std::array<double, W> mins{};      // minimum over W + 1 intervals, the last W values
     std::array<float, DelayLen> dl{}, dr{};
-    int pos = 0;                                         // counts input samples; rings are indexed modulo
+    int pos = 0;                                         // input sample count modulo Period; rings are indexed modulo
     double gain = 1.0, release = 1.0 - std::exp(-1.0 / (0.050 * 48000.0));
 
     void design() {
@@ -100,7 +104,9 @@ private:
     }
 
     void push(float l, float r) {
-        ++pos;
+        if (!std::isfinite(l)) l = 0.0f;                   // Core::render() sanitises first; keep the class safe alone
+        if (!std::isfinite(r)) r = 0.0f;
+        pos = pos + 1 == Period ? 0 : pos + 1;
         const int w = pos % Hist;
         xl[w] = xl[w + Hist] = l; xr[w] = xr[w + Hist] = r;
         dl[pos % DelayLen] = l; dr[pos % DelayLen] = r;

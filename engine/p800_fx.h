@@ -141,7 +141,7 @@ public:
     explicit FX(double rate = 48000) { set_sample_rate(rate); }
     void set_sample_rate(double rate) {
         if (!std::isfinite(rate) || rate < 8000.0 || rate > 768000.0) rate = 48000.0;
-        sr = rate;
+        sr = rate; dampIn = -1;
         dlL.init((int)(2.6 * sr)); dlR.init((int)(2.6 * sr)); tank.init(sr);
         alpha = 1 - std::exp(-1 / (0.008 * sr));
         hpAlpha = 1 - std::exp(-2 * PI * std::min(120.0, 0.45 * sr) / sr);
@@ -213,6 +213,7 @@ private:
     Line dlL, dlR;
     OnePole toneL, toneR, toneOutL;
     int activeDelay = 0, activeReverb = 0, lastDelay = 0, lastReverb = 0;
+    double dampIn = -1, dampPole = 0;   // reverb damping as voiced at 48 kHz, and its pole at sr
     double delayGate = 0, reverbGate = 0, delayTarget = 0, delayCurrent = 0, delayGlide[2]{};
     double toneTarget = 0, hpL = 0, hpR = 0, wowPhase = 0, flutterPhase = 0;
 
@@ -286,7 +287,10 @@ private:
         const double decay = reverb_decay(type, size);
         const double damping = std::clamp((type == 0 ? 0.05 : type == 1 ? 0.2 : 0.3) + 0.6 * damp, 0.0, 0.92);
         double wl, wr;
-        tank.process(0.5 * (l + r), pre, scale, decay, damping, type == 2 ? 24.0 : 8.0, type == 2 ? 0.5 : 1.0, shim, wl, wr);
+        // The tank's damping is a per-sample one-pole voiced at 48 kHz: its pole is scaled to the sample rate so the
+        // reverb's colour and decay do not change with it (unscaled, 192 kHz rang ~13 dB longer after 80 s).
+        if (damping != dampIn) { dampIn = damping; dampPole = std::pow(damping, 48000.0 / sr); }
+        tank.process(0.5 * (l + r), pre, scale, decay, dampPole, type == 2 ? 24.0 : 8.0, type == 2 ? 0.5 : 1.0, shim, wl, wr);
         const double wet = std::sin(0.5 * PI * mix), dry = std::cos(0.5 * PI * mix * 0.6);
         l = dry * l + wet * wl; r = dry * r + wet * wr;
     }

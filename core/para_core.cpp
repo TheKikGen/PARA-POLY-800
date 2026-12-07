@@ -239,13 +239,15 @@ double Core::tail_seconds() const {
         return i >= 0 ? parameter_value((unsigned)i) : 0.0;
     };
     // Voices: the slowest DEG release from full level, a ramp of 255 / rate + 1 ticks or a creep of 256 x rate ticks,
-    // after the key-off delay. 0.6 s covers the VCA smoothing, filters and chorus (measured 0.51 s at release 0).
+    // after the key-off delay. 0.6 s covers the VCA smoothing and filters (chorus off: 0.56 s to -120 dBFS at release 0);
+    // with the chorus on, its compander and the BBD floor (0.2 s fade) ring on: 2.2 s (measured 1.74 s to -120 dBFS at
+    // 48 kHz, 2.08 s at 768 kHz, release 0).
     int ticks = 0;
     for (unsigned id : {56u, 66u, 76u}) {
         const int v = std::clamp((int)std::lround(value(id)), 0, 31), rate = p800::deg_rate(v);
         ticks = std::max(ticks, v < 25 ? 255 / rate + 1 : 256 * rate);
     }
-    double tail = p800::DEG_LOFF + ticks * p800::DEG_TICK + 0.6;
+    double tail = p800::DEG_LOFF + ticks * p800::DEG_TICK + (value(48) >= 0.5 ? 2.2 : 0.6);
     if (pure) return tail;
     // Effects to -120 dB: 20 dB under the silence threshold, as the tank and delay inputs can exceed full scale.
     constexpr double Floor = 1e-6;

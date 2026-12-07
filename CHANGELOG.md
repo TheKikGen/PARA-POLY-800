@@ -1,3 +1,11 @@
+# Unreleased: fixes from the independent audit of 0.1 beta
+
+- **True-peak limiter counter overflow**: `TruePeakLimiter` counted input samples in an `int` and indexed its rings with `pos % length`. After 2^31 samples (12.4 h at 48 kHz, 47 min at 768 kHz) the signed overflow is undefined and the negative remainders wrote outside the arrays. The counter now wraps at 1056, a common multiple of every ring length, so the output is bit-identical (checked over 10 M samples, about 9700 wraps, under ASan/UBSan). Non-finite input is also zeroed inside the limiter, not only in `Core::render()`.
+- **Reverb damping at high sample rates**: the tank's damping one-pole was applied per sample without scaling, so above 48 kHz the reverb was brighter and rang longer (Cloud, size 99, shimmer full, damping 0: -40 dB instead of -53 dB after 80 s at 192 kHz). Its pole is now scaled from 48 kHz; 48 kHz is unchanged, 96 and 192 kHz decay within about 2 dB of it. The tank stays bounded at full shimmer (peak below 0.96 at 48..192 kHz).
+- **Tail with the chorus on**: the tail estimate allowed 0.6 s after the release, but the chorus compander and its BBD floor ring on (1.74 s to -120 dBFS at 48 kHz, 2.08 s at 768 kHz, release 0). With the chorus on the allowance is now 2.2 s.
+- **Tail notifications**: the reported tail is rounded up to a quarter-octave grid, so automating delay or reverb controls notifies the host a few dozen times over a control's range instead of in every block.
+- **macOS editor class names**: the fallback `PARA_VERSION_ID` outside CMake was still `0_0_5`.
+
 # PARA/POLY-800 0.1 beta
 
 Changes since [0.0.6 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.6-alpha). The sound engine was recalibrated against one Korg Poly-800 (mk I) unit: every stage below was fitted on recordings of that unit and checked on a holdout set recorded separately and never used for fitting. Controls, presets, state format and the plugin interface are unchanged.
