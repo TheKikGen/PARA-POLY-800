@@ -1,3 +1,24 @@
+# PARA/POLY-800 0.1.0 beta
+
+Changes since [0.0.6 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.6-alpha). The sound engine was recalibrated against one Korg Poly-800 (mk I) unit: every stage below was fitted on recordings of that unit and checked on a holdout set recorded separately and never used for fitting. Controls, presets, state format and the plugin interface are unchanged.
+
+## Sound, measured on the unit
+
+- **DCO level law**: levels 4..15 refit for both DCOs (they share the law within 0.1 dB); levels 5, 6 and 7 were 1.24 / 0.61 / 0.22 dB too quiet. Levels 0..3 now play the unit's VCA leak (53..58 dB under level 4) instead of a tone about 15..30 dB louder. Every level 4..31 is within 0.1 dB of the unit, holdout included.
+- **Master clock FM noise** modelled from the unit's spectra; the DCO level law carries its measured residual.
+- **DOUBLE**: the phase of DCO2 against DCO1 is drawn uniformly at each new key, as on the unit.
+- **VCF**: the half keyboard-tracking offset fitted on the unit; the DEG3 control voltage of the VCF is smoothed (5 ms) as fitted on pluck curves.
+- **Envelopes**: DEG DAC smoothing and note-on latency refit on the unit's envelopes.
+- **Modulation (MG)**: rate refit (x1.0033), pitch and VCF smoothing refit (14 Hz), the 7 ms MG to VCF lag added, the MG held at phase 0 during its delay, delay law refit (6 ms + 84.5 ms per step).
+- **Chorus**: rebuilt from the unit: 256-stage BBD with the measured delay (1.24..5.78 ms) and triangle rate, NE570-type 2:1 compressor and 1:2 expander with the detector after the wet filters, wet filters, BBD clock leak (sweeping 22..46 kHz) and BBD hiss gated by the expander. Wet level per harmonic within 0.2..0.4 dB (median) of the unit on both holdouts; clock leak within 0.5..2 dB, hiss within 0.5..3 dB.
+- **Factory presets check**: 55 factory programs at two notes, unit against PARA: sustain level within 0.13 dB (median), 1/3-octave spectrum within 0.6 dB (median), release times to -30 dB within 0..20 ms.
+
+## Known differences from the unit
+
+- The click at note-on and a small bump about 100 ms after note-off (short releases) are not modelled.
+- The chorus wet signal rises faster than on the unit during the first ~100 ms of a slow attack (swell).
+- Attack segments are on average 1 dB quieter.
+
 # PARA/POLY-800 0.0.6 alpha
 
 Changes since [0.0.5 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.5-alpha). Binary installer in this release targets **macOS** (`PARA-POLY-800-0.0.6.pkg`: AU, CLAP, VST3 for Apple silicon and Intel); Windows users can compile from source (see [`docs/INSTALL.md`](docs/INSTALL.md#windows-x64)).
