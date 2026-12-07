@@ -295,10 +295,13 @@ private:
 // rate = 0.36912 Hz x N(freq), N = {1,2,3,4,6,8,11,14,17,21,25,30,36,43,52,62} (all 16 within 0.5 %); smoothed by
 // a 1-pole low-pass at MG_LP; pitch modulation symmetric in CENTS (exponential): +-MG_DC(depth) cents at the
 // triangle peak (before smoothing; predicts the whole rate sweep within 1.5 cents). Delay: on at once after
-// 0.0853 s per step; the first key restarts the triangle (phase 0) and the delay.
+// MG_DELAY0 + MG_DELAY x steps; the first key restarts the delay and the triangle WAITS at phase 0 until the delay ends
+// (POLY800_CALIB mg_v1, 07.12.2026: the first peak always comes a quarter period after the gate opens). Refit there on
+// the cents curves around the onset (delay 4 / 8 / 15 x 2 notes): free-running triangle, 85.3 ms steps: rms 45.4 c;
+// waiting triangle: 9.3 c; + 84.5 ms steps from 6 ms: 4.8 c. Holdout (delay 6 / 8 x 3 notes): 58.1 -> 4.4 c.
 // MG_LP refit 13.05 -> 14.0 Hz on POLY800_CALIB mg_v1 (07.12.2026, pitch depth vs rate 0.37..23 Hz, 15 programs x 2 notes):
 // unit / PARA depth -1 mean +2.26 -> +0.44 %, rms 3.14 -> 1.65 %; holdout +2.62 -> +0.94 %, rms 2.83 -> 1.67 %.
-constexpr double MG_UNIT = 0.36912, MG_LP = 14.0, MG_DELAY = 0.0853;
+constexpr double MG_UNIT = 0.36912, MG_LP = 14.0, MG_DELAY = 0.0845, MG_DELAY0 = 0.006;
 constexpr int MG_N[16] = {1, 2, 3, 4, 6, 8, 11, 14, 17, 21, 25, 30, 36, 43, 52, 62};
 constexpr double MG_DC[16] = {0.0, 12.5, 26.0, 38.3, 52.2, 63.9, 76.2, 86.9, 99.9, 110.0, 120.8, 130.7, 142.1, 152.4, 162.1, 171.6};
 inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
@@ -738,7 +741,7 @@ private:
     std::array<Mg, 8> vmg1, vmg2; double vClk[8] = {1, 1, 1, 1, 1, 1, 1, 1}, vPm[8][2] = {}, vAmp[8] = {1, 1, 1, 1, 1, 1, 1, 1};   // per-voice MG delays (POLY type, POLY mode)
     bool mgPerVoice() const { return vc.type == 1 && vc.mode == 0; }
     // soft (MG1 / per-voice delays while still sounding): a restarted delay ramps the depth down in 5 ms instead of cutting it
-    static void delayKey(Mg& m, int steps, bool soft) { m.wait = MG_DELAY * steps; if (!soft || steps == 0) m.g = steps > 0 ? 0.0 : 1.0; m.ft = 0.5 * m.wait; }
+    static void delayKey(Mg& m, int steps, bool soft) { m.wait = steps > 0 ? MG_DELAY0 + MG_DELAY * steps : 0.0; if (!soft || steps == 0) m.g = steps > 0 ? 0.0 : 1.0; m.ft = 0.5 * m.wait; }
     void gateStep(Mg& m, bool fade) {   // one internal sample of the delay / fade-in
         if (m.wait > 0) { m.wait -= 1 / fs; m.g = fade ? std::max(0.0, m.g - 1 / (0.005 * fs)) : 0.0; } else if (m.g < 1) m.g = (fade && m.ft > 0) ? std::min(1.0, m.g + 1 / (m.ft * fs)) : 1.0; }
     void vmgKey(int i) { const bool s = voices[i].gate; delayKey(vmg2[i], p.mgDelay, s); delayKey(vmg1[i], vc.mg1delay, s); }
@@ -913,6 +916,7 @@ private:
             const double a1 = mgPitchAlpha, a2 = mgVcfAlpha;
             double w2 = mgStep(mg2, p.mgFreq, vc.mgsync, vc.mg2wave);
             mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2 - mg2.lpV); gateStep(mg2, false);
+            if (mg2.wait > 0 && !vc.mgsync && !mgPerVoice()) mg2.ph = 0;   // the unit's MG waits at phase 0 during the delay (MG_DELAY note)
             double cents = mg2.g * MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
             if (vc.mg1dco1 || vc.mg1dco2 || vc.mg1vcf || vc.mg1amp) {
                 double w1 = mgStep(mg1, vc.mg1freq, vc.mg1sync, vc.mg1wave);
