@@ -119,12 +119,15 @@ inline double note_freq_8ft(int note, double a4) {
 inline double detune_factor(int k) { return k == 0 ? 1.0 : 1.0 - std::pow(2.0, k - 1) / 256.0; }
 inline double level_lin(double L) { return LV_S * LV_K * std::log1p(std::exp((L - LV_L0) / LV_K)) * (1 - LV_C * (L / 31) * (L / 31)); }
 // measured residual of the level law (dB re level 31; POLY800_CALIB level_v1: square 8', saw 8', saw all feet,
-// square 16' x C2..C6 x 5 repeats; dco_v1 for 4/8/12; linear between measured levels, 0..3 = level 4)
-constexpr double LV_CORR_DB[32] = {+0.107, +0.107, +0.107, +0.107, +0.107, +0.104, +0.100, +0.097, +0.093, +0.054, +0.014, -0.026,
-                                   -0.066, -0.062, -0.059, -0.055, -0.052, -0.034, -0.012, +0.006, +0.028, +0.056, +0.083, +0.113,
-                                   +0.133, +0.167, +0.199, +0.233, +0.257, +0.298, +0.310, +0.000};
+// square 16' x C2..C6 x 5 repeats; levels 4..15 refit on level_v2 (DCO1 and DCO2 alone, square 8', C2/C4/C6, 5 repeats:
+// both DCOs share the law within 0.1 dB). Levels 0..3: LV_LOW_DB.
+constexpr double LV_CORR_DB[32] = {+0.000, +0.000, +0.000, +0.000, +0.161, +1.346, +0.709, +0.321, +0.086, -0.007, -0.053, -0.073, -0.083, -0.080, -0.072, -0.058, -0.052, -0.034, -0.012, +0.006, +0.028, +0.056, +0.083, +0.113, +0.133, +0.167, +0.199, +0.233, +0.257, +0.298, +0.310, +0.000};
+// levels 0..3 re level 4 (level_v2, mean of DCO1 / DCO2 x C2 / C4 / C6, coherent over 5 repeats; holdout saw all feet
+// L1 / L2 agree within 3 dB): 0..2 are the VCA leak; 3 is an upper bound (square 8' at the capture floor there)
+constexpr double LV_LOW_DB[4] = {-57.9, -52.7, -55.5, -43.7};
 inline double level_gain(int L) {
     L = std::clamp(L, 0, 31);
+    if (L <= 3) return level_gain(4) * std::pow(10.0, LV_LOW_DB[L] / 20);   // VCA leak / threshold (level_v2)
     double g = level_lin(L) / level_lin(31) * std::pow(10.0, LV_CORR_DB[L] / 20); return std::sqrt(g * g + LV_FLOOR * LV_FLOOR);
 }
 inline double bend_cents(int msb, double depth) {
