@@ -1,10 +1,10 @@
-# Installing PARA/POLY-800 0.1 beta
+# Installing PARA/POLY-800 0.2 beta
 
 The package contains **PARA/POLY-800** and **PARA/POLY-800EX**. PARA models the original instrument's shared filter. EX adds polyphonic filtering, mono and unison modes, extended modulation, delay and reverb.
 
 ## macOS
 
-1. Quit the DAW and open `PARA-POLY-800-0.1.pkg`.
+1. Quit the DAW and open `PARA-POLY-800-0.2.pkg`.
 2. Select the instruments and formats you want. Choose Audio Unit for Logic Pro. The installer targets `/Library/Audio/Plug-Ins` and includes Apple silicon and Intel binaries. The builds target macOS 11 or later. Administrator approval may be required.
 3. If you previously installed the same formats manually in `~/Library/Audio/Plug-Ins`, move those older bundles out of that folder to avoid loading two copies. The system-wide installer uses a different location.
 4. Open your DAW. In Logic Pro, choose **AU Instruments → Mtzv**.
@@ -13,7 +13,7 @@ This beta installer has no Developer ID installer signature or Apple notarizatio
 
 ## Windows x64
 
-Prebuilt Windows binaries are no longer provided from **0.0.5 alpha** onward, and 0.1 beta was not built or tested on Windows. Compile from source using Visual Studio 2022 and copy the built formats:
+Prebuilt Windows binaries are no longer provided from **0.0.5 alpha** onward, and 0.1 and 0.2 beta were not built or tested on Windows. Compile from source using Visual Studio 2022 and copy the built formats:
 
 - VST3 bundles go in `C:\Program Files\Common Files\VST3`.
 - CLAP files go in `C:\Program Files\Common Files\CLAP`, or the CLAP folder configured in your DAW.

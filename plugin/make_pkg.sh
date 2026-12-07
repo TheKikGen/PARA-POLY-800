@@ -41,7 +41,7 @@ cat > "$W/dist.xml" <<XML
   PARA/POLY-800EX  with extensions (poly VCFs, unison, MG1, delay, reverb)
 CLAP, VST3 and AU, installed to /Library/Audio/Plug-Ins.
 
-Version $V recalibrates the sound engine against a Korg Poly-800 unit: DCO levels, envelopes, VCF, modulation and a chorus rebuilt from the unit's BBD and compander, checked on recordings never used for fitting and on 55 factory programs. Controls, presets and saved projects are unchanged.
+Sound engine calibrated against a Korg Poly-800 unit (DCO levels, envelopes, VCF, modulation and a chorus rebuilt from the unit's BBD and compander). Version $V fixes the findings of an independent code audit: a true-peak limiter counter overflow after many hours, reverb damping at high sample rates, the tail reported to the host, and Init in EX now resets the effects. Presets and saved projects are unchanged.
 
 DSP by mtzvfilm - ig: mtzv_film
 Free software under the GNU GPL v3.0. Not affiliated with or endorsed by Korg Inc.;
