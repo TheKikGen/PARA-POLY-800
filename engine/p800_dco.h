@@ -342,17 +342,28 @@ inline double eg3_k(int ei, int pol) { if (ei <= 0) return 0.0; return pol ? std
 // (n / 15), gated LINEARLY by DEG3; NOISE_A calibrated so that n = 15 at cutoff 99 gives -21.5 dBFS rms.
 constexpr double NOISE_A = 0.25678;
 
-// CHORUS v1 (recordings/fill/chorus, tools/p8_chorus.py, analysis/chorus_sine.json, chorus_wet_response.json): one
-// BBD line, delay 3.65 ms +- 2.25 ms swept by a triangle at 0.60 Hz (same in L and R); outputs L = dry + wet,
-// R = dry - 0.90 wet (opposite polarity -> stereo); wet = 0.79 x HP 50 Hz (1st) x LP 4.3 kHz (3rd order, BBD
-// filters). Not modelled yet: compander dynamics, BBD noise / clock leak.
-// v2 (recordings/chorus/*, tools/p8_chorus2.py): wet 0.803 (L) / 0.693 (R, -0.863) at full level.
-// Wet high-pass fit to the original octaves.wav ON/OFF takes: 41 Hz, Q 0.56 (32 Hz 0.34, 65 Hz 0.62 on L).
-// LP 4.0 kHz 1st + 4.3 kHz 3rd order (2 kHz -0.9 dB); compander: wet falls by
-// CH_EXP dB per dB below CH_TH dBFS of the input envelope (-36 dBFS: -0.8 dB, -57: -3.6 dB; follower 5 / 60 ms)
-constexpr double CH_DLY = 3.65e-3, CH_DEPTH = 2.25e-3, CH_RATE = 0.60, CH_WET = 0.803, CH_R = -0.863;
-constexpr double CH_HP = 41.0, CH_HP_Q = 0.56, CH_LP = 4300.0, CH_LP1 = 4000.0;
-constexpr double CH_TH = -26.0, CH_EXP = 0.11;
+// CHORUS v3 (POLY800_CALIB chorus_v1, 07.12.2026; analysis/chorus_study.py, analysis/chorus_fit/): one 256-stage BBD with
+// an NE570-type 2:1 / 1:2 compander. Measured directly on the unit: BBD delay 1.24..5.78 ms (clock line f = 128 / delay,
+// N 256.0 +- 0.6) swept by a triangle at 0.5946 Hz (CH_RATE: that rate through the same estimator), wet R / L -0.8845
+// (capture R corrected by the chorus-OFF R / L gain). Fitted (analysis/chorus_fit/model.py, the Python twin of this code,
+// on wet / dry per harmonic band for 3 notes x 5 levels, chords and the pluck / swell wet curves). Against the unit
+// (analysis/chorus_fit/verify_para.py): calibration median |d| 1.25 -> 0.44 dB (v2 -> v3), sd-normalised rms 16.3 -> 5.7;
+// holdout rms 2.10 -> 1.38 dB, sd-normalised 13.5 -> 8.8. Known residual: single low notes between the calibrated 36
+// and 60 (holdout note 48, level 16) have the whole wet ~1.4 dB too low (the detector filter shape there is unconstrained).
+//   compressor  u = x / sqrt(avg|x|, CH_TC)          -> BBD (cubic interpolation)
+//   wet filter  2nd-order HP CH_HP / CH_HP_Q x 2nd-order LP CH_LP / CH_LP_Q x 1st-order LP CH_LP1
+//   + clock leak (sine at the BBD clock, CH_LEAK at 22.5 kHz falling as f^-CH_LEAK_SLOPE, set on the unit line read
+//     along the clock path: 20..40 kHz re dry H1 -35.0..-56.6 dB; drawn only below 0.47 host
+//     rate) + BBD hiss (white, CH_NOISE96 = sd at 96 kHz), both after the filter, as measured (flat to 15 kHz, leak
+//     in R at the wet ratio)
+//   expander    gain = max(avg|HP1(CH_DET_HP) w|, CH_TE) - CH_THETA, 0)  (detector after the BBD filters: the note
+//               dependence; offset: the low-level mistracking; leak and hiss follow the signal at 0.5 dB / dB)
+//   outputs     L = dry + CH_WET wet, R = dry + CH_R CH_WET wet; plus an ungated wet-path floor CH_IDLE96.
+constexpr double CH_DLY = 3.51e-3, CH_DEPTH = 2.27e-3, CH_RATE = 0.5933, CH_WET = 0.847148, CH_R = -0.884485;
+constexpr double CH_HP = 2.32065, CH_HP_Q = 0.859668, CH_LP = 5028.35, CH_LP_Q = 0.598113, CH_LP1 = 6444.32, CH_DET_HP = 49.771;
+constexpr double CH_THETA = 0.00305055, CH_TC = 6.81805e-3, CH_TE = 13.9808e-3;
+constexpr double CH_LEAK = 0.00841, CH_LEAK_F0 = 22500.0, CH_LEAK_SLOPE = 3.6, CH_NOISE96 = 0.00195967, CH_IDLE96 = 7.37329e-05;
+constexpr double CH_STAGES = 256.0;
 
 inline double vcf_fc(double c) {                 // Hz, cutoff value (KBD offset included, may leave 0..99)
     double x = c / 99.0, l = VCF_L[0] + x * (VCF_L[1] + x * (VCF_L[2] + x * VCF_L[3])), fe = std::exp2(l), fm = std::exp(VCF_L[4]);
@@ -421,9 +432,9 @@ public:
         mgVcfAlpha = 1 - std::exp(-2 * PI * MG_VCF_LP / fs);
         jitA = std::exp(-2 * PI * JIT_FC * 16 / fs); jitB = std::sqrt(JIT_S0 * JIT_FC * PI / 2) * std::sqrt(1 - jitA * jitA);
         jitA1 = std::exp(-2 * PI * JIT_FC1 * 16 / fs); jitB1 = std::sqrt(JIT_S1 * JIT_FC1 * PI / 2) * std::sqrt(1 - jitA1 * jitA1);
-        chAttack = 1 - std::exp(-1 / (0.005 * hostRate));
-        chRelease = 1 - std::exp(-1 / (0.060 * hostRate));
-        chMixAlpha = chAttack;
+        chMixAlpha = 1 - std::exp(-1 / (0.005 * hostRate));
+        chAc = 1 - std::exp(-1 / (CH_TC * hostRate)); chAe = 1 - std::exp(-1 / (CH_TE * hostRate));
+        chNoise = CH_NOISE96 * std::sqrt(hostRate / 96000.0); chIdle = CH_IDLE96 * std::sqrt(hostRate / 96000.0);
         if constexpr (MULTI_TAU > 0) blep.makeSlow(MULTI_TAU * fs);
         const double w = 2 * PI;
         double b0[3] = {1, 0, 0}, a0[3] = {1, w * P_HP2F / P_HP2Q, w * w * P_HP2F * P_HP2F};
@@ -447,15 +458,15 @@ public:
         decTaps.clear(); for (int k = 0; k < T; k++) if (dec[k] != 0) decTaps.push_back(k);
         hist.assign(T, 0.0); histR.assign(T, 0.0);
         chBuf.resize((size_t)std::ceil((CH_DLY + CH_DEPTH) * hostRate) + 8);
-        const double wh = w * CH_HP;
+        const double wh = w * CH_HP, wl = w * CH_LP;
         const double bh[3] = {1, 0, 0}, ah[3] = {1, wh / CH_HP_Q, wh * wh};
-        const double bl[3] = {0, 0, w * w * CH_LP * CH_LP}, al[3] = {1, w * CH_LP, w * w * CH_LP * CH_LP};
-        const double b1l[3] = {0, 0, w * CH_LP}, a1l[3] = {0, 1, w * CH_LP};
-        const double b2l[3] = {0, 0, w * CH_LP1}, a2l[3] = {0, 1, w * CH_LP1};
+        const double bl[3] = {0, 0, wl * wl}, al[3] = {1, wl / CH_LP_Q, wl * wl};
+        const double b1l[3] = {0, 0, w * CH_LP1}, a1l[3] = {0, 1, w * CH_LP1};
+        const double bd[3] = {0, 1, 0}, ad[3] = {0, 1, w * CH_DET_HP};
         chHp.set(bh, ah, hostRate, CH_HP);
         chLp1.set(bl, al, hostRate, CH_LP);
-        chLp2.set(b1l, a1l, hostRate, CH_LP);
-        chLp3.set(b2l, a2l, hostRate, CH_LP1);
+        chLp2.set(b1l, a1l, hostRate, CH_LP1);
+        chDetHp.set(bd, ad, hostRate, CH_DET_HP);
         clear_signal_state();
     }
     void setPhase0(double ph) { for (auto& v : voices) v.ph[0] = v.ph[1] = ph - std::floor(ph); }
@@ -571,12 +582,12 @@ public:
     }
     void clear_signal_state() {
         for (int j = 0; j < (int)chains.size(); ++j) clear_chain_signal(j);
-        for (auto* filter : {&chHp, &chLp1, &chLp2, &chLp3}) filter->z1 = filter->z2 = 0;
+        for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
         std::fill(hist.begin(), hist.end(), 0.0);
         std::fill(histR.begin(), histR.end(), 0.0);
         std::fill(chBuf.begin(), chBuf.end(), 0.0);
         hpos = apos = chPos = 0;
-        lastL = lastR = chEnv = 0;
+        lastL = lastR = chC = chE = chClk = 0;
         outL = outR = 0;
         chActive = false;
         auto sanitizeMg = [](Mg& m) {
@@ -724,8 +735,8 @@ public:
             if (chActive) {
                 chActive = false;
                 std::fill(chBuf.begin(), chBuf.end(), 0.0);
-                chPos = 0; chEnv = 0;
-                for (auto* filter : {&chHp, &chLp1, &chLp2, &chLp3}) filter->z1 = filter->z2 = 0;
+                chPos = 0; chC = chE = chClk = 0;
+                for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
             }
         }
         return lastL = y; }
@@ -1193,23 +1204,30 @@ private:
         }
         return x;
     }
-    double lastL = 0, lastR = 0, chPh = 0, chEnv = 0, chMix = 0;
+    double lastL = 0, lastR = 0, chPh = 0, chMix = 0, chC = 0, chE = 0, chClk = 0;
     bool chActive = false;
-    double chAttack = 0, chRelease = 0, chMixAlpha = 0;
+    double chMixAlpha = 0, chAc = 0, chAe = 0, chNoise = 0, chIdle = 0;
+    uint64_t chRng = 0x9E3779B97F4A7C15ull;   // own generator: the hiss does not move the voices' random sequence
     std::vector<double> chBuf;
     int chPos = 0;
-    Biquad chHp, chLp1, chLp2, chLp3;
+    Biquad chHp, chLp1, chLp2, chDetHp;
+    double chGauss() {
+        auto u = [this] { chRng ^= chRng << 13; chRng ^= chRng >> 7; chRng ^= chRng << 17; return (chRng >> 11) * (1.0 / 9007199254740992.0); };
+        double u1 = std::max(u(), 1e-300), u2 = u(); return std::sqrt(-2 * std::log(u1)) * std::cos(2 * PI * u2);
+    }
     void chorusTick(double& y, double yR) {
         const double hs = fs / 2;
         const int n = (int)chBuf.size();
         if (n < 6) return;
         const double ym = stereo ? 0.5 * (y + yR) : y;
-        chBuf[chPos] = chLp3.tick(chLp2.tick(chLp1.tick(chHp.tick(ym))));
+        chC = flush_denorm(chC + chAc * (std::fabs(ym) - chC));              // compressor 2:1
+        chBuf[chPos] = ym / std::sqrt(std::max(chC, 1e-9));
         if (!std::isfinite(chPh)) chPh = 0;
         chPh += CH_RATE / hs; chPh -= std::floor(chPh);
         if (!std::isfinite(chPh) || chPh < 0 || chPh >= 1) chPh = 0;
         double tri = chPh < 0.25 ? 4 * chPh : chPh < 0.75 ? 2 - 4 * chPh : 4 * chPh - 4;
-        double d = (CH_DLY + CH_DEPTH * tri) * hs;
+        const double dsec = CH_DLY + CH_DEPTH * tri;
+        double d = dsec * hs;
         if (!std::isfinite(d)) d = 0;
         d = std::clamp(d, 2.0, (double)std::max(2, n - 3));
         double rp = chPos - d;
@@ -1217,11 +1235,16 @@ private:
         if (rp < 0 || rp >= n) rp = 0;
         int i0 = (int)rp; double fr = rp - i0;
         double ym1 = chBuf[(i0 - 1 + n) % n], y0 = chBuf[i0 % n], y1 = chBuf[(i0 + 1) % n], y2 = chBuf[(i0 + 2) % n];   // cubic interpolation
-        double wet = y0 + 0.5 * fr * (y1 - ym1 + fr * (2 * ym1 - 5 * y0 + 4 * y1 - y2 + fr * (3 * (y0 - y1) + y2 - ym1)));
+        double bbd = y0 + 0.5 * fr * (y1 - ym1 + fr * (2 * ym1 - 5 * y0 + 4 * y1 - y2 + fr * (3 * (y0 - y1) + y2 - ym1)));
         chPos = (chPos + 1) % n;
-        { double a = std::fabs(ym), k = a > chEnv ? chAttack : chRelease; chEnv = flush_denorm(chEnv + k * (a - chEnv)); }
-        double lev = 20 * std::log10(chEnv + 1e-9), g = lev < CH_TH ? std::pow(10.0, -CH_EXP * (CH_TH - lev) / 20) : 1.0;
-        wet *= CH_WET * g * chMix;
+        double w = chLp2.tick(chLp1.tick(chHp.tick(bbd)));
+        chE = flush_denorm(chE + chAe * (std::fabs(chDetHp.tick(w)) - chE));   // expander 1:2, detector after the filters
+        const double g = std::max(chE - CH_THETA, 0.0);
+        const double fclk = CH_STAGES / (2 * dsec);                          // BBD clock (two-phase, N stages)
+        chClk += fclk / hs; chClk -= std::floor(chClk);
+        const double fade = std::clamp((0.47 * hs - fclk) / (0.04 * hs), 0.0, 1.0);
+        const double leak = fade > 0 ? fade * CH_LEAK * std::exp(-CH_LEAK_SLOPE * std::log(fclk / CH_LEAK_F0)) * std::sin(2 * PI * chClk) : 0.0;
+        double wet = CH_WET * ((w + leak + chNoise * chGauss()) * g + chIdle * chGauss()) * chMix;
         lastR = yR + CH_R * wet; y = y + wet;
     }
     void push(double x, double xr) { hist[hpos] = x; histR[hpos] = xr; hpos = (hpos + 1) % (int)hist.size(); }
