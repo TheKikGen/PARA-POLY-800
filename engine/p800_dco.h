@@ -1062,8 +1062,9 @@ private:
         const Chain& C = chains[j];
         int k = C.lastKey; { int hi = -1; for (int i = 0; i < nv; i++) if (chainOf(i) == j && voices[i].on && voices[i].key > hi) hi = voices[i].key; if (hi >= 0) k = hi; }
         // KBD follows the HIGHEST held key (recordings/fill/kbdchord: full; half assumed the same), else the last key
-        // half: floor(d / 2) + 0.5 steps, d = key - C6 (pairs of keys share a value; recordings/fill/kbd chromatic)
-        double off = p.kbd == 2 ? (k - 60) : p.kbd == 1 ? std::floor((k - 84) / 2.0) + 0.5 : 0.0;
+        // half: floor(d / 2) + 0.175 steps, d = key - C6 (pairs of keys share a value; recordings/fill/kbd chromatic; offset
+        // 0.175 fitted on POLY800_CALIB vcf_v1 cal, 5 notes x 4 programs: -0.52 dB -> 0.00, holdout -0.55 -> -0.03 dB)
+        double off = p.kbd == 2 ? (k - 60) : p.kbd == 1 ? std::floor((k - 84) / 2.0) + 0.175 : 0.0;
         return std::max(VCF_CMIN, p.cutoff + off + eg3_k(p.egInt, p.egPol) * C.e3v + MG_VCF_STEP * mgVcfOf(j));
     }
     double mgVcfOf(int j) const {   // MG -> VCF of chain j (per-voice MGs: chain j = voice j)
