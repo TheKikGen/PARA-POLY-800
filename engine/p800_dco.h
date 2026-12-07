@@ -357,15 +357,15 @@ constexpr double NOISE_A = 0.25678;
 //   wet filter  2nd-order HP CH_HP / CH_HP_Q x 2nd-order LP CH_LP / CH_LP_Q x 1st-order LP CH_LP1
 //   + clock leak (sine at the BBD clock, CH_LEAK at 22.5 kHz falling as f^-CH_LEAK_SLOPE, set on the unit line read
 //     along the clock path: 20..40 kHz re dry H1 -35.0..-56.6 dB; drawn only below 0.47 host
-//     rate) + BBD hiss (white, CH_NOISE96 = sd at 96 kHz), both after the filter, as measured (flat to 15 kHz, leak
-//     in R at the wet ratio)
+//     rate) + BBD hiss (CH_NOISE96 = sd at 96 kHz, through CH_LP1 only: near-sine program between harmonics), leak
+//     in R at the wet ratio
 //   expander    gain = max(avg|HP1(CH_DET_HP) w|, CH_TE) - CH_THETA, 0)  (detector after the BBD filters: the note
 //               dependence; offset: the low-level mistracking; leak and hiss follow the signal at 0.5 dB / dB)
 //   outputs     L = dry + CH_WET wet, R = dry + CH_R CH_WET wet; plus an ungated wet-path floor CH_IDLE96.
 constexpr double CH_DLY = 3.51e-3, CH_DEPTH = 2.27e-3, CH_RATE = 0.5933, CH_WET = 0.814567, CH_R = -0.884485;
 constexpr double CH_HP = 1.01663, CH_HP_Q = 1.73762, CH_LP = 4241.88, CH_LP_Q = 0.634404, CH_LP1 = 11621.6, CH_DET_HP = 15.5292;
 constexpr double CH_THETA = 0.00602222, CH_TC = 0.00879568, CH_TE = 0.0117503;
-constexpr double CH_LEAK = 0.00841, CH_LEAK_F0 = 22500.0, CH_LEAK_SLOPE = 3.6, CH_NOISE96 = 0.00195967, CH_IDLE96 = 7.37329e-05;
+constexpr double CH_LEAK = 0.00841, CH_LEAK_F0 = 22500.0, CH_LEAK_SLOPE = 3.6, CH_NOISE96 = 0.00126, CH_IDLE96 = 7.37329e-05;
 constexpr double CH_STAGES = 256.0;
 
 inline double vcf_fc(double c) {                 // Hz, cutoff value (KBD offset included, may leave 0..99)
@@ -471,6 +471,7 @@ public:
         chLp1.set(bl, al, hostRate, CH_LP);
         chLp2.set(b1l, a1l, hostRate, CH_LP1);
         chDetHp.set(bd, ad, hostRate, CH_DET_HP);
+        chLpN.set(b1l, a1l, hostRate, CH_LP1);
         clear_signal_state();
     }
     void setPhase0(double ph) { for (auto& v : voices) v.ph[0] = v.ph[1] = ph - std::floor(ph); }
@@ -586,7 +587,7 @@ public:
     }
     void clear_signal_state() {
         for (int j = 0; j < (int)chains.size(); ++j) clear_chain_signal(j);
-        for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
+        for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp, &chLpN}) filter->z1 = filter->z2 = 0;
         std::fill(hist.begin(), hist.end(), 0.0);
         std::fill(histR.begin(), histR.end(), 0.0);
         std::fill(chBuf.begin(), chBuf.end(), 0.0);
@@ -740,7 +741,7 @@ public:
                 chActive = false;
                 std::fill(chBuf.begin(), chBuf.end(), 0.0);
                 chPos = 0; chC = chE = chClk = chIdleG = chLeakAmp = 0; chGHave = false;
-                for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
+                for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp, &chLpN}) filter->z1 = filter->z2 = 0;
             }
         }
         return lastL = y; }
@@ -1215,7 +1216,7 @@ private:
     double chGNext = 0, chLeakAmp = 0; bool chGHave = false;
     std::vector<double> chBuf;
     int chPos = 0;
-    Biquad chHp, chLp1, chLp2, chDetHp;
+    Biquad chHp, chLp1, chLp2, chDetHp, chLpN;
     double chGauss() {   // Box-Muller, both values of each pair used
         if (chGHave) { chGHave = false; return chGNext; }
         auto u = [this] { chRng ^= chRng << 13; chRng ^= chRng >> 7; chRng ^= chRng << 17; return (chRng >> 11) * (1.0 / 9007199254740992.0); };
@@ -1258,7 +1259,10 @@ private:
         chIdleG += ((chC > 1e-7) ? 1.0 - chIdleG : chIdleRel * (0.0 - chIdleG));
         if (chIdleG < 1e-6) chIdleG = 0;
         double wv = w;
-        if (g > 0) { if (chLeakAmp > 0) wv += chLeakAmp * std::sin(2 * PI * chClk); wv += chNoise * chGauss(); }
+        // BBD hiss through the last (1st-order CH_LP1) wet filter, as on the unit (POLY800_CALIB chorus_v1, near-sine
+        // program between harmonics: flat to ~8 kHz, -6 dB at 16 kHz; level -3.8 dB from the first fit, which had it white)
+        const double hz = chLpN.tick(g > 0 ? chNoise * chGauss() : 0.0);
+        if (g > 0) { if (chLeakAmp > 0) wv += chLeakAmp * std::sin(2 * PI * chClk); wv += hz; }
         double wet = CH_WET * (wv * g + (chIdleG > 0 ? chIdle * chIdleG * chGauss() : 0.0)) * chMix;
         lastR = yR + CH_R * wet; y = y + wet;
     }
