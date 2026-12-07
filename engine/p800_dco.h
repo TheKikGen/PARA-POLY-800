@@ -293,10 +293,12 @@ private:
 
 // MG (recordings/mgx: every value; tools/p8_mgx.py, analysis/mgx.json, mg_law2.json): one global triangle LFO,
 // rate = 0.36912 Hz x N(freq), N = {1,2,3,4,6,8,11,14,17,21,25,30,36,43,52,62} (all 16 within 0.5 %); smoothed by
-// a 1-pole low-pass at 13.05 Hz; pitch modulation symmetric in CENTS (exponential): +-MG_DC(depth) cents at the
+// a 1-pole low-pass at MG_LP; pitch modulation symmetric in CENTS (exponential): +-MG_DC(depth) cents at the
 // triangle peak (before smoothing; predicts the whole rate sweep within 1.5 cents). Delay: on at once after
 // 0.0853 s per step; the first key restarts the triangle (phase 0) and the delay.
-constexpr double MG_UNIT = 0.36912, MG_LP = 13.05, MG_DELAY = 0.0853;
+// MG_LP refit 13.05 -> 14.0 Hz on POLY800_CALIB mg_v1 (07.12.2026, pitch depth vs rate 0.37..23 Hz, 15 programs x 2 notes):
+// unit / PARA depth -1 mean +2.26 -> +0.44 %, rms 3.14 -> 1.65 %; holdout +2.62 -> +0.94 %, rms 2.83 -> 1.67 %.
+constexpr double MG_UNIT = 0.36912, MG_LP = 14.0, MG_DELAY = 0.0853;
 constexpr int MG_N[16] = {1, 2, 3, 4, 6, 8, 11, 14, 17, 21, 25, 30, 36, 43, 52, 62};
 constexpr double MG_DC[16] = {0.0, 12.5, 26.0, 38.3, 52.2, 63.9, 76.2, 86.9, 99.9, 110.0, 120.8, 130.7, 142.1, 152.4, 162.1, 171.6};
 inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
