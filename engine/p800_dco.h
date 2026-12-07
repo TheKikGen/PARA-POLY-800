@@ -118,7 +118,15 @@ inline double note_freq_8ft(int note, double a4) {
 }
 inline double detune_factor(int k) { return k == 0 ? 1.0 : 1.0 - std::pow(2.0, k - 1) / 256.0; }
 inline double level_lin(double L) { return LV_S * LV_K * std::log1p(std::exp((L - LV_L0) / LV_K)) * (1 - LV_C * (L / 31) * (L / 31)); }
-inline double level_gain(int L) { double g = level_lin(L) / level_lin(31); return std::sqrt(g * g + LV_FLOOR * LV_FLOOR); }
+// measured residual of the level law (dB re level 31; POLY800_CALIB level_v1: square 8', saw 8', saw all feet,
+// square 16' x C2..C6 x 5 repeats; dco_v1 for 4/8/12; linear between measured levels, 0..3 = level 4)
+constexpr double LV_CORR_DB[32] = {+0.107, +0.107, +0.107, +0.107, +0.107, +0.104, +0.100, +0.097, +0.093, +0.054, +0.014, -0.026,
+                                   -0.066, -0.062, -0.059, -0.055, -0.052, -0.034, -0.012, +0.006, +0.028, +0.056, +0.083, +0.113,
+                                   +0.133, +0.167, +0.199, +0.233, +0.257, +0.298, +0.310, +0.000};
+inline double level_gain(int L) {
+    L = std::clamp(L, 0, 31);
+    double g = level_lin(L) / level_lin(31) * std::pow(10.0, LV_CORR_DB[L] / 20); return std::sqrt(g * g + LV_FLOOR * LV_FLOOR);
+}
 inline double bend_cents(int msb, double depth) {
     double m = msb - 64;
     if (m <= BEND_K[0]) return depth * BEND_C[0];
