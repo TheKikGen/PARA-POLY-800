@@ -438,6 +438,7 @@ public:
         chMixAlpha = 1 - std::exp(-1 / (0.005 * hostRate));
         chAc = 1 - std::exp(-1 / (CH_TC * hostRate)); chAe = 1 - std::exp(-1 / (CH_TE * hostRate));
         chNoise = CH_NOISE96 * std::sqrt(hostRate / 96000.0); chIdle = CH_IDLE96 * std::sqrt(hostRate / 96000.0);
+        chIdleRel = 1.0 - std::exp(-1.0 / (0.2 * hostRate));
         if constexpr (MULTI_TAU > 0) blep.makeSlow(MULTI_TAU * fs);
         const double w = 2 * PI;
         double b0[3] = {1, 0, 0}, a0[3] = {1, w * P_HP2F / P_HP2Q, w * w * P_HP2F * P_HP2F};
@@ -590,7 +591,7 @@ public:
         std::fill(histR.begin(), histR.end(), 0.0);
         std::fill(chBuf.begin(), chBuf.end(), 0.0);
         hpos = apos = chPos = 0;
-        lastL = lastR = chC = chE = chClk = 0;
+        lastL = lastR = chC = chE = chClk = chIdleG = 0;
         outL = outR = 0;
         chActive = false;
         auto sanitizeMg = [](Mg& m) {
@@ -738,7 +739,7 @@ public:
             if (chActive) {
                 chActive = false;
                 std::fill(chBuf.begin(), chBuf.end(), 0.0);
-                chPos = 0; chC = chE = chClk = 0;
+                chPos = 0; chC = chE = chClk = chIdleG = 0;
                 for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
             }
         }
@@ -1209,7 +1210,7 @@ private:
     }
     double lastL = 0, lastR = 0, chPh = 0, chMix = 0, chC = 0, chE = 0, chClk = 0;
     bool chActive = false;
-    double chMixAlpha = 0, chAc = 0, chAe = 0, chNoise = 0, chIdle = 0;
+    double chMixAlpha = 0, chAc = 0, chAe = 0, chNoise = 0, chIdle = 0, chIdleRel = 0, chIdleG = 0;
     uint64_t chRng = 0x9E3779B97F4A7C15ull;   // own generator: the hiss does not move the voices' random sequence
     std::vector<double> chBuf;
     int chPos = 0;
@@ -1247,7 +1248,11 @@ private:
         chClk += fclk / hs; chClk -= std::floor(chClk);
         const double fade = std::clamp((0.47 * hs - fclk) / (0.04 * hs), 0.0, 1.0);
         const double leak = fade > 0 ? fade * CH_LEAK * std::exp(-CH_LEAK_SLOPE * std::log(fclk / CH_LEAK_F0)) * std::sin(2 * PI * chClk) : 0.0;
-        double wet = CH_WET * ((w + leak + chNoise * chGauss()) * g + chIdle * chGauss()) * chMix;
+        // the unit's ungated BBD floor plays only while the instrument sounds: it opens with any input (compressor
+        // detector above -140 dBFS) and fades over 0.2 s after the last one, so tails, panic and reset end in silence
+        chIdleG += ((chC > 1e-7) ? 1.0 - chIdleG : chIdleRel * (0.0 - chIdleG));
+        if (chIdleG < 1e-6) chIdleG = 0;
+        double wet = CH_WET * ((w + leak + chNoise * chGauss()) * g + chIdle * chIdleG * chGauss()) * chMix;
         lastR = yR + CH_R * wet; y = y + wet;
     }
     void push(double x, double xr) { hist[hpos] = x; histR[hpos] = xr; hpos = (hpos + 1) % (int)hist.size(); }
