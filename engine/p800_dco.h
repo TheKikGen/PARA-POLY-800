@@ -208,11 +208,15 @@ struct Blep {
 // Level law (measured, recordings/degB/levels): level(v) = 8 v (v <= 24), 192 + 9 (v - 24) (25..30), 254 (31).
 // Rate law (from the measured stage times, analysis/deg_time_full.json; integer step per tick): ceil(255 / (v + 1))
 // for v <= 8, 27 at 9, 23 - 2 (v - 10) for 10..18, 25 - v for 19..24; values 25..31 step 1 every 2,3,4,5,6,8,10 ticks.
-// The DAC value is held per voice (sample and hold) and smoothed (1-pole, DEG_TAU 4.3 ms) before the VCA, whose gain
+// The DAC value is held per voice (sample and hold) and smoothed (1-pole, DEG_TAU) before the VCA, whose gain
 // law is deg_amp(E), E = 255 - U (fit within +-0.11 dB on the 15 levels 3..31). Note-on / note-off reach the CPU DEG_LON / DEG_LOFF
 // later and act from the channel's next tick. While a key is held the VCA leaks the tone at DEG_LEAK_DB (heard with
 // sustain 0). DEG3 (VCF / noise) uses the same stages, its output is E / 254 (linear).
-constexpr double DEG_TICK = 5.29e-3, DEG_TAU = 4.3e-3, DEG_LON = 9.5e-3, DEG_LOFF = 7.0e-3, DEG_LEAK_DB = -87.7;
+// DEG_TAU / DEG_LON refit on POLY800_CALIB env_v1 (07.12.2026, note-on time = MIDI send on the ADC clock, PARA averaged over
+// 6 tick phases): fast stages (attack 0..8, release 0..8, decay 0..8) crossing-time rms 3.79 -> 1.86 ms (was 4.3 / 9.5 ms);
+// holdout (13 programs x 3 notes) mean -4.36 -> -1.51 ms, rms 6.20 -> 4.62 ms. Known residue: slow attacks 25..27 end one
+// creep period early on the unit (10..22 ms of 2.7..5.4 s), slow releases differ by up to 28 ms at -40 dB.
+constexpr double DEG_TICK = 5.29e-3, DEG_TAU = 2.5e-3, DEG_LON = 8.0e-3, DEG_LOFF = 7.0e-3, DEG_LEAK_DB = -87.7;
 constexpr double DEG_G[4] = {10.61, 2.0776, -0.2355, -0.06594};   // VCA law: ((E - e0) / (254 - e0))^p * exp(k (E/254 - 1)) x 10^(G3/20)
 // G3 makes E = 255 unity: the gate envelope (A0 D31 B31 Sl31 S31) stays at U = 0 (E = 255) on the unit, and the DCO
 // level calibration (per-voice gains, report) was made with gain 1 at that setting (DCO report median 0.090 -> 0.039 dB)
