@@ -310,7 +310,10 @@ inline double mg_rate(int v) { return MG_UNIT * MG_N[std::clamp(v, 0, 15)]; }
 // MG -> VCF (recordings/fill/mgvcf, analysis/mg_vcf_swing.json): 7.5 cutoff steps per depth unit (engine band-energy
 // swing matched to the unit at depths 1..4, freq 0 and 8), VCF path smoothed at ~20 Hz (freq 15 swings more than
 // the pitch path's 13 Hz smoothing gives).
-constexpr double MG_VCF_LP = 20.0;   // Hz, smoothing of the MG on the VCF path (less than the pitch path)
+// MG_VCF_LP refit 20 -> 14 Hz (= MG_LP: one shared smoothing) on POLY800_CALIB mg_v1 (07.12.2026, H1 / H3 level curves of
+// 14 MG -> VCF programs x 2 notes, floor -55 dB re anchor): rms 3.97 -> 3.40 dB; holdout 3.88 -> 2.94 dB. The deeper notches
+// in PARA at depth 15 are below the measurement floor (unit H3 there is noise, ~ -75 dB re anchor), not a model error.
+constexpr double MG_VCF_LP = 14.0;   // Hz, smoothing of the MG on the VCF path
 // master clock FM noise (POLY800_CALIB analysis/jitter_psd.py, sessions dco_v1 a+b, 1204 notes, 07.12.2026): every footage
 // and note shows the same edge timing jitter, i.e. the shared master clock; fractional frequency noise S_y(f)
 // ~1.3e-10 /Hz to ~10 Hz, then a ~2.4e-11 /Hz shelf to at least 100 Hz -> two first-order low-passed white FM (OU)
