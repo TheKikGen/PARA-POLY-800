@@ -316,6 +316,11 @@ constexpr double MG_VCF_LP = 20.0;   // Hz, smoothing of the MG on the VCF path 
 constexpr double JIT_S0 = 1.3e-10, JIT_FC = 10.0, JIT_S1 = 2.4e-11, JIT_FC1 = 150.0;
 // refit 28.11 on fenv2 + vcf3 (analysis/vcf_ceff.json, docs/LOG.md): up rms 1.96 -> 1.14 steps, down 1.08 -> 0.90
 constexpr double EG3_UP[2] = {7.9362, 0.9339}, EG3_DN[2] = {-7.9857, 3.3561}, MG_VCF_STEP = 7.5;
+// DEG3 -> VCF control voltage smoothing (1-pole), fitted on POLY800_CALIB mg_v1 (07.12.2026, 16 DEG3 -> VCF programs x 2
+// notes, H1 / H3 level curves 30..300 ms, PARA averaged over 6 tick phases): rms 1.81 -> 1.42 dB, median 1.58 -> 0.92 dB;
+// holdout (4 programs x 3 notes) rms 1.60 -> 1.39 dB, median 0.61 -> 0.30 dB. (The unit's note-on thump dominates 0..30 ms
+// and is not modelled, by decision.) Cutoff smoothing 1.5 / 4 ms, DEG3 latency -3 / -6 ms and down depth x1.15 did not help.
+constexpr double DEG3_TAU = 5.0e-3;
 // lower limit of the summed cutoff (knob + KBD + EG + MG), in cutoff steps of the fc law (recordings/vcf3 41..48: EG down
 // int 14/15 at cutoff 60/90/99 all give the same spectrum, c_eff -18.5 = 43 Hz)
 constexpr double VCF_CMIN = -18.5;
@@ -416,7 +421,7 @@ public:
         for (auto& C : chains) { C.sec[0].set(b0, a0, fs, P_HP2F); C.sec[1].set(b1, a1, fs, P_HP1F); C.rlp.set(b2, a2, fs, rlpPrewarp); }
         aCut = 1 - std::exp(-1.0 / (0.004 * fs));          // cutoff smoothing (no zipper), 4 ms
         for (int l = 0; l < 8; l++) { double fc = FOOT_HP[l / 4][l % 4]; if (fc > 0) { double bh[3] = {0, 1, 0}, ah[3] = {0, 1, w * fc}; for (auto& C : chains) C.footHp[l].set(bh, ah, fs, std::max(fc, 1.0)); } }
-        aOff = std::exp(-1.0 / (OFF_TAU * fs)); aDeg = 1 - std::exp(-1.0 / (DEG_TAU * fs));
+        aOff = std::exp(-1.0 / (OFF_TAU * fs)); aDeg = 1 - std::exp(-1.0 / (DEG_TAU * fs)); aE3v = DEG3_TAU > 0 ? 1 - std::exp(-1.0 / (DEG3_TAU * fs)) : 1.0;
         aBend = 1 - std::exp(-1.0 / (BEND_TAU * fs)); aLvl = 1 - std::exp(-1.0 / (0.005 * fs));
         noiseRms = std::sqrt(NOISE_DENS * fs / 2);
         // halfband decimator 2:1 (Kaiser beta 10, 99 taps), coefficients by formula
@@ -721,7 +726,7 @@ private:
     struct Dip { double amp = 0, t = 0; int grp = 0; double cut = 1.0, ts = 1.0; };
     Prog p; int nv = 8, rr = 0; uint64_t clock = 0, ver = 1, nInt = 0;
     std::array<Voice, 8> voices;
-    double fs = 192000, aOff = 0, aDeg = 0, aBend = 0, aLvl = 0, noiseRms = 0;
+    double fs = 192000, aOff = 0, aDeg = 0, aE3v = 1, aBend = 0, aLvl = 0, noiseRms = 0;
     double bendTarget = 0, bendCur = 0, clkCents = 1e9, clk = 1, clkBase = 1, a4Cached = -1;
     struct Mg { double ph = 0, lp = 0, lpV = 0, wait = 0, sh = 0, g = 1, ft = 0; };   // g: depth gate (delay / fade-in), ft: fade time (s)
     Mg mg1, mg2; double tempo = 120, ampMod = 1, mg1Pm[2] = {1, 1}; int joyDco = 0;   // MG1 (extension), MG2 (the unit's MG), joystick (CC1) depth index
@@ -1058,8 +1063,8 @@ private:
             }
             if (f9) C.e3ch.tick(degTab[2]);
             C.e3ch.lp = flush_denorm(C.e3ch.lp + aDeg * ((255 - C.e3ch.U) - C.e3ch.lp)); C.e3 = C.e3ch.lp / 254.0;   // noise VCA (smoothed DAC, as DEG1/DEG2)
-            C.e3v = (255 - C.e3ch.U) / 254.0;   // VCF CV: no DAC smoothing (recordings/final 11..48: median lag 0 vs 4 ms late with it;
-        }                                       // the cutoff path has its own 4 ms smoothing, aCut)
+            C.e3v += aE3v * ((255 - C.e3ch.U) / 254.0 - C.e3v);   // VCF CV: own smoothing DEG3_TAU (see its note), then the
+        }                                                         // cutoff path's 4 ms smoothing, aCut
     }
     double cutTarget(int j) const {
         const Chain& C = chains[j];
