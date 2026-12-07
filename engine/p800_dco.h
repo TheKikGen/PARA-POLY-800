@@ -135,11 +135,10 @@ inline double bend_cents(int msb, double depth) {
     return depth * BEND_C[BEND_N - 1];
 }
 inline int fold_key(int n) { while (n < KEY_LO) n += 12; while (n > KEY_HI) n -= 12; return n; }
-inline double d1d2_offset(int voice, int key) {   // fixed per voice / key while held (measured); the exact rule is unknown
-    uint32_t h = (uint32_t)((uint64_t)voice * 2654435761u + (uint64_t)key * 40503u + 12345u);
-    h ^= h >> 15; h = (uint32_t)((uint64_t)h * 2246822519u); h ^= h >> 13;
-    return (h & 0xFFFF) / 65536.0;
-}
+// DCO1 / DCO2 relative phase in DOUBLE: a new key on a voice starts DCO2 at a UNIFORM random phase re DCO1 (POLY800_CALIB
+// dbl_v1: 25 unison note-ons fitted from H1/H3/H5/H7 to 0.01..0.5 dB, phases spread over the whole cycle, chi2 9.8 / 9 dof
+// against uniform; the earlier fixed per voice / key hash gave every note the same timbre). The phase is kept while the
+// same key is replayed on the same voice (not tested by these data).
 inline double bessel_i0(double x) { double s = 1, t = 1; for (int k = 1; k < 50; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }
 
 inline double flush_denorm(double x) { return std::fabs(x) < 1e-30 ? 0.0 : x; }
@@ -660,7 +659,7 @@ public:
         { bool held = false; for (int i = 0; i < nv; i++) if (chainOf(i) == ci) held |= voices[i].on;      // DEG3 of this chain
           if (!held || p.egTrig) { chains[ci].e3onT = DEG_LON; chains[ci].e3offT = -1; } }
         if (reuse) { pick->on = true; pick->age = ++clock; chains[ci].lastKey = key; pick->onT = DEG_LON; pick->offT = -1; return; }
-        if (pick->key != key && p.dbl) { pick->ph[1] = pick->ph[0] + d1d2_offset(pick->idx, key); pick->ph[1] -= std::floor(pick->ph[1]); }
+        if (pick->key != key && p.dbl) { pick->ph[1] = pick->ph[0] + urand(); pick->ph[1] -= std::floor(pick->ph[1]); }   // D1/D2 phase: uniform per new key (DCO1 / DCO2 phase note)
         glideTo(*pick, key);
         pick->key = key; pick->on = true; pick->age = ++clock; chains[ci].lastKey = key; pick->onT = DEG_LON; pick->offT = -1;
     }
@@ -861,7 +860,7 @@ private:
         const int n = uniN(); const bool legato = stack.size() > 1;
         if (!legato) { mgKey(); for (int i = 0; i < n; i++) { int ci = chainOf(i); chains[ci].e3onT = DEG_LON; chains[ci].e3offT = -1; } }
         for (int i = 0; i < n; i++) { Voice& v = voices[i];
-            if (v.key != key && p.dbl) { v.ph[1] = v.ph[0] + d1d2_offset(v.idx, key); v.ph[1] -= std::floor(v.ph[1]); }
+            if (v.key != key && p.dbl) { v.ph[1] = v.ph[0] + urand(); v.ph[1] -= std::floor(v.ph[1]); }
             glideTo(v, key); v.key = key; v.on = true; v.age = ++clock; chains[chainOf(i)].lastKey = key;
             if (!legato) { v.onT = DEG_LON; v.offT = -1; } }
     }
