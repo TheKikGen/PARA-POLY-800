@@ -346,10 +346,10 @@ constexpr double NOISE_A = 0.25678;
 // an NE570-type 2:1 / 1:2 compander. Measured directly on the unit: BBD delay 1.24..5.78 ms (clock line f = 128 / delay,
 // N 256.0 +- 0.6) swept by a triangle at 0.5946 Hz (CH_RATE: that rate through the same estimator), wet R / L -0.8845
 // (capture R corrected by the chorus-OFF R / L gain). Fitted (analysis/chorus_fit/model.py, the Python twin of this code,
-// on wet / dry per harmonic band for 3 notes x 5 levels, chords and the pluck / swell wet curves). Against the unit
-// (analysis/chorus_fit/verify_para.py): calibration median |d| 1.25 -> 0.44 dB (v2 -> v3), sd-normalised rms 16.3 -> 5.7;
-// holdout rms 2.10 -> 1.38 dB, sd-normalised 13.5 -> 8.8. Known residual: single low notes between the calibrated 36
-// and 60 (holdout note 48, level 16) have the whole wet ~1.4 dB too low (the detector filter shape there is unconstrained).
+// on wet / dry per harmonic band (chorus_v1: notes 36 / 60 / 84 x 5 levels, chords, pluck / swell wet curves;
+// chorus_v2: single notes 40..56). Against the unit (analysis/chorus_fit/verify_para.py, median |d|): calibration v1
+// 1.25 -> 0.44 dB (v2 chorus -> this), v2 0.26 dB; holdout v1 0.52 -> 0.22 dB (sd-normalised rms 13.5 -> 6.2), holdout
+// v2 (notes 42 / 50 / 54) 0.36 dB. Clock leak 20..40 kHz within 0.5..2 dB, hiss within 0.5..3 dB of the unit.
 //   compressor  u = x / sqrt(avg|x|, CH_TC)          -> BBD (cubic interpolation)
 //   wet filter  2nd-order HP CH_HP / CH_HP_Q x 2nd-order LP CH_LP / CH_LP_Q x 1st-order LP CH_LP1
 //   + clock leak (sine at the BBD clock, CH_LEAK at 22.5 kHz falling as f^-CH_LEAK_SLOPE, set on the unit line read
@@ -359,9 +359,9 @@ constexpr double NOISE_A = 0.25678;
 //   expander    gain = max(avg|HP1(CH_DET_HP) w|, CH_TE) - CH_THETA, 0)  (detector after the BBD filters: the note
 //               dependence; offset: the low-level mistracking; leak and hiss follow the signal at 0.5 dB / dB)
 //   outputs     L = dry + CH_WET wet, R = dry + CH_R CH_WET wet; plus an ungated wet-path floor CH_IDLE96.
-constexpr double CH_DLY = 3.51e-3, CH_DEPTH = 2.27e-3, CH_RATE = 0.5933, CH_WET = 0.847148, CH_R = -0.884485;
-constexpr double CH_HP = 2.32065, CH_HP_Q = 0.859668, CH_LP = 5028.35, CH_LP_Q = 0.598113, CH_LP1 = 6444.32, CH_DET_HP = 49.771;
-constexpr double CH_THETA = 0.00305055, CH_TC = 6.81805e-3, CH_TE = 13.9808e-3;
+constexpr double CH_DLY = 3.51e-3, CH_DEPTH = 2.27e-3, CH_RATE = 0.5933, CH_WET = 0.814567, CH_R = -0.884485;
+constexpr double CH_HP = 1.01663, CH_HP_Q = 1.73762, CH_LP = 4241.88, CH_LP_Q = 0.634404, CH_LP1 = 11621.6, CH_DET_HP = 15.5292;
+constexpr double CH_THETA = 0.00602222, CH_TC = 0.00879568, CH_TE = 0.0117503;
 constexpr double CH_LEAK = 0.00841, CH_LEAK_F0 = 22500.0, CH_LEAK_SLOPE = 3.6, CH_NOISE96 = 0.00195967, CH_IDLE96 = 7.37329e-05;
 constexpr double CH_STAGES = 256.0;
 
