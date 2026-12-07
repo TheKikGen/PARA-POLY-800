@@ -59,7 +59,7 @@ struct auInfo
 
       auto sub = uv.substr(0, p);
       rev[i] = std::atoi(sub.c_str());
-      uv = uv.substr(p + 1);
+      uv = (p == std::string::npos) ? std::string() : uv.substr(p + 1);   // PARA: "0.1" read as 0.1.1 without this
     }
     return sum();
   }

@@ -591,7 +591,7 @@ public:
         std::fill(histR.begin(), histR.end(), 0.0);
         std::fill(chBuf.begin(), chBuf.end(), 0.0);
         hpos = apos = chPos = 0;
-        lastL = lastR = chC = chE = chClk = chIdleG = 0;
+        lastL = lastR = chC = chE = chClk = chIdleG = chLeakAmp = 0; chGHave = false;
         outL = outR = 0;
         chActive = false;
         auto sanitizeMg = [](Mg& m) {
@@ -739,7 +739,7 @@ public:
             if (chActive) {
                 chActive = false;
                 std::fill(chBuf.begin(), chBuf.end(), 0.0);
-                chPos = 0; chC = chE = chClk = chIdleG = 0;
+                chPos = 0; chC = chE = chClk = chIdleG = chLeakAmp = 0; chGHave = false;
                 for (auto* filter : {&chHp, &chLp1, &chLp2, &chDetHp}) filter->z1 = filter->z2 = 0;
             }
         }
@@ -935,7 +935,7 @@ private:
             const double a1 = mgPitchAlpha, a2 = mgVcfAlpha;
             double w2 = mgStep(mg2, p.mgFreq, vc.mgsync, vc.mg2wave);
             double w2v = w2;   // MG -> VCF reads the wave MG_VCF_DLY earlier (deterministic waves; S/H undelayed)
-            if (MG_VCF_DLY > 0 && vc.mg2wave != 4) { Mg t = mg2; t.ph -= (vc.mgsync ? tempo / 60.0 / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)] : mg_rate(p.mgFreq)) * MG_VCF_DLY; t.ph -= std::floor(t.ph); w2v = mgWave(t, vc.mg2wave); }
+            if (MG_VCF_DLY > 0 && vc.mg2wave != 4 && (p.mgVcf > 0 || mgPerVoice())) { Mg t = mg2; t.ph -= (vc.mgsync ? tempo / 60.0 / MG_SYNC_BEATS[std::clamp(p.mgFreq, 0, 15)] : mg_rate(p.mgFreq)) * MG_VCF_DLY; t.ph -= std::floor(t.ph); w2v = mgWave(t, vc.mg2wave); }
             mg2.lp += a1 * (w2 - mg2.lp); mg2.lpV += a2 * (w2v - mg2.lpV); gateStep(mg2, false);
             if (mg2.wait > 0 && !vc.mgsync && !mgPerVoice()) mg2.ph = 0;   // the unit's MG waits at phase 0 during the delay (MG_DELAY note)
             double cents = mg2.g * MG_DC[std::clamp(std::max(p.mgDco, joyDco), 0, 15)] * mg2.lp;
@@ -1212,12 +1212,15 @@ private:
     bool chActive = false;
     double chMixAlpha = 0, chAc = 0, chAe = 0, chNoise = 0, chIdle = 0, chIdleRel = 0, chIdleG = 0;
     uint64_t chRng = 0x9E3779B97F4A7C15ull;   // own generator: the hiss does not move the voices' random sequence
+    double chGNext = 0, chLeakAmp = 0; bool chGHave = false;
     std::vector<double> chBuf;
     int chPos = 0;
     Biquad chHp, chLp1, chLp2, chDetHp;
-    double chGauss() {
+    double chGauss() {   // Box-Muller, both values of each pair used
+        if (chGHave) { chGHave = false; return chGNext; }
         auto u = [this] { chRng ^= chRng << 13; chRng ^= chRng >> 7; chRng ^= chRng << 17; return (chRng >> 11) * (1.0 / 9007199254740992.0); };
-        double u1 = std::max(u(), 1e-300), u2 = u(); return std::sqrt(-2 * std::log(u1)) * std::cos(2 * PI * u2);
+        const double r = std::sqrt(-2 * std::log(std::max(u(), 1e-300))), a = 2 * PI * u();
+        chGNext = r * std::sin(a); chGHave = true; return r * std::cos(a);
     }
     void chorusTick(double& y, double yR) {
         const double hs = fs / 2;
@@ -1246,13 +1249,17 @@ private:
         const double g = std::max(chE - CH_THETA, 0.0);
         const double fclk = CH_STAGES / (2 * dsec);                          // BBD clock (two-phase, N stages)
         chClk += fclk / hs; chClk -= std::floor(chClk);
-        const double fade = std::clamp((0.47 * hs - fclk) / (0.04 * hs), 0.0, 1.0);
-        const double leak = fade > 0 ? fade * CH_LEAK * std::exp(-CH_LEAK_SLOPE * std::log(fclk / CH_LEAK_F0)) * std::sin(2 * PI * chClk) : 0.0;
+        if ((chPos & 15) == 0) {   // leak amplitude follows the (slow) delay sweep: refreshed every 16 samples
+            const double fade = std::clamp((0.47 * hs - fclk) / (0.04 * hs), 0.0, 1.0);
+            chLeakAmp = fade > 0 ? fade * CH_LEAK * std::exp(-CH_LEAK_SLOPE * std::log(fclk / CH_LEAK_F0)) : 0.0;
+        }
         // the unit's ungated BBD floor plays only while the instrument sounds: it opens with any input (compressor
         // detector above -140 dBFS) and fades over 0.2 s after the last one, so tails, panic and reset end in silence
         chIdleG += ((chC > 1e-7) ? 1.0 - chIdleG : chIdleRel * (0.0 - chIdleG));
         if (chIdleG < 1e-6) chIdleG = 0;
-        double wet = CH_WET * ((w + leak + chNoise * chGauss()) * g + chIdle * chIdleG * chGauss()) * chMix;
+        double wv = w;
+        if (g > 0) { if (chLeakAmp > 0) wv += chLeakAmp * std::sin(2 * PI * chClk); wv += chNoise * chGauss(); }
+        double wet = CH_WET * (wv * g + (chIdleG > 0 ? chIdle * chIdleG * chGauss() : 0.0)) * chMix;
         lastR = yR + CH_R * wet; y = y + wet;
     }
     void push(double x, double xr) { hist[hpos] = x; histR[hpos] = xr; hpos = (hpos + 1) % (int)hist.size(); }

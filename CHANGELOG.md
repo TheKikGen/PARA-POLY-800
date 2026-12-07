@@ -1,4 +1,4 @@
-# PARA/POLY-800 0.1.0 beta
+# PARA/POLY-800 0.1 beta
 
 Changes since [0.0.6 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.6-alpha). The sound engine was recalibrated against one Korg Poly-800 (mk I) unit: every stage below was fitted on recordings of that unit and checked on a holdout set recorded separately and never used for fitting. Controls, presets, state format and the plugin interface are unchanged.
 
