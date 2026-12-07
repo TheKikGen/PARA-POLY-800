@@ -10,7 +10,7 @@ Changes since [0.0.6 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.
 - **VCF**: the half keyboard-tracking offset fitted on the unit; the DEG3 control voltage of the VCF is smoothed (5 ms) as fitted on pluck curves.
 - **Envelopes**: DEG DAC smoothing and note-on latency refit on the unit's envelopes.
 - **Modulation (MG)**: rate refit (x1.0033), pitch and VCF smoothing refit (14 Hz), the 7 ms MG to VCF lag added, the MG held at phase 0 during its delay, delay law refit (6 ms + 84.5 ms per step).
-- **Chorus**: rebuilt from the unit: 256-stage BBD with the measured delay (1.24..5.78 ms) and triangle rate, NE570-type 2:1 compressor and 1:2 expander with the detector after the wet filters, wet filters, BBD clock leak (sweeping 22..46 kHz) and BBD hiss gated by the expander. Wet level per harmonic within 0.2..0.4 dB (median) of the unit on both holdouts; clock leak within 0.5..2 dB, hiss within 0.5..3 dB. BBD hiss now passes through the last wet low-pass and sits 3.8 dB lower: it was white and too loud above ~8 kHz, so chorus programs sounded brighter than the unit (on 94 factory program/note pairs with chorus, 10..16 kHz was +1..+5 dB; now -0.2..-0.4 dB).
+- **Chorus**: rebuilt from the unit: 256-stage BBD with the measured delay (1.24..5.78 ms) and triangle rate, NE570-type 2:1 compressor and 1:2 expander with the detector after the wet filters, wet filters, BBD clock leak (sweeping 22..46 kHz) and BBD hiss through the last wet low-pass, gated by the expander; the unit's ungated BBD floor plays while the instrument sounds and fades 0.2 s after the last input. Wet level per harmonic within 0.2..0.4 dB (median) of the unit on both holdouts; clock leak within 0.5..2 dB, hiss within 0.5..3 dB. On factory programs with chorus the 10..16 kHz bands are within 0.4 dB (median) of the unit.
 - **Factory presets check**: 55 factory programs at two notes, unit against PARA: sustain level within 0.13 dB (median), 1/3-octave spectrum within 0.6 dB (median), release times to -30 dB within 0..20 ms.
 
 ## Known differences from the unit
@@ -18,6 +18,17 @@ Changes since [0.0.6 alpha](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.0.
 - The click at note-on and a small bump about 100 ms after note-off (short releases) are not modelled.
 - The chorus wet signal rises faster than on the unit during the first ~100 ms of a slow attack (swell).
 - Attack segments are on average 1 dB quieter.
+- With the chorus on, the hiss of a very quiet DCO (level 6 or lower) and of the idle chorus is 3..12 dB lower than on the unit.
+
+## Code
+
+- **Chorus cost about halved**: the hiss and clock leak are generated only while the expander is open, Gaussian noise comes in Box-Muller pairs, the clock-leak amplitude is updated every 16 samples. The delayed MG to VCF wave is computed only when MG to VCF is used.
+- **Audio Unit version**: the clap-wrapper AUv2 build helper read a two-part version (`0.1`) as 0.1.1; the AU now reports 0.1.0.
+
+## Package and validation
+
+- Includes `PARA-POLY-800-0.1.pkg` (unsigned macOS installer; ad-hoc signed universal `arm64`/`x86_64` AU, CLAP and VST3 bundles for both `PARA/POLY-800` and `PARA/POLY-800EX`).
+- Checked on macOS `arm64`: `auval` passes for both Audio Units; the Steinberg VST3 Validator (extended) passes 537/537 for both; DSP-SAFETY-LAB 0.3.2 CLAP, VST3 and AU hosts pass with no real-time violations; the lab's PARA regressions pass R1, R2, R4a–c and R5, with R3 still blocked on an internal DIP counter that is not exposed. Loaded and played in Logic Pro. *Not run for this release: `x86_64` execution, the lab's performance budget (the machine was under external load), and Windows (not built or tested for 0.1).*
 
 # PARA/POLY-800 0.0.6 alpha
 

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PARA/POLY-800 — Poly-800 model plugin</title>
-<meta name="description" content="PARA/POLY-800 and EX model the Korg Poly-800 from hardware measurements. Version 0.0.6 alpha (macOS) keeps the output under 0 dBTP, reports the effect tail to the host, starts on preset A-11 and fixes the PARA to POLY switch burst.">
+<meta name="description" content="PARA/POLY-800 and EX model the Korg Poly-800 from hardware measurements. Version 0.1 beta (macOS) recalibrates the sound engine against a Poly-800 unit, with a chorus rebuilt from its BBD and compander.">
 <style>
   :root { --bg:#000; --ink:#f2f2f2; --dim:#8a8a8a; --led:#ff2a1a; --green:#27d65f; --teal:#5ff5e8; }
   * { box-sizing:border-box; }
@@ -30,26 +30,37 @@
 </style></head>
 <body><main>
   <h1><span class="p">PARA</span><span class="s">/</span>POLY-800</h1>
-  <div class="sub">POLY-800 MODEL · 0.0.6 ALPHA</div>
+  <div class="sub">POLY-800 MODEL · 0.1 BETA</div>
   <p>Two software instruments based on measurements of a Korg Poly-800. PARA recreates the shared filter and the original voice architecture. EX adds polyphonic filtering, unison, a second modulator, delay and reverb.</p>
   <nav class="downloads" aria-label="Downloads">
-    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.0.6-alpha/PARA-POLY-800-0.0.6.pkg">macOS installer (0.0.6)</a>
+    <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/releases/download/v0.1-beta/PARA-POLY-800-0.1.pkg">macOS installer (0.1)</a>
     <a class="dl" href="https://github.com/mtzvfilm/PARA-POLY-800/blob/main/docs/INSTALL.md#windows-x64">Windows (build from source)</a>
   </nav>
-  <p>macOS 11 or later (Apple silicon and Intel) · AU, CLAP and VST3 (0.0.6 alpha)<br>
+  <p>macOS 11 or later (Apple silicon and Intel) · AU, CLAP and VST3 (0.1 beta)<br>
      Windows x64 · CLAP and VST3 (source build only — prebuilt Windows binaries omitted)</p>
   <p><a href="https://github.com/mtzvfilm/PARA-POLY-800/blob/main/docs/INSTALL.md">Installation guide</a> ·
-     <a href="https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.0.6-alpha">Release notes</a> ·
+     <a href="https://github.com/mtzvfilm/PARA-POLY-800/releases/tag/v0.1-beta">Release notes</a> ·
      <a href="#known-bugs">Notes &amp; status</a> ·
      <a href="https://github.com/mtzvfilm/PARA-POLY-800">Source code</a></p>
 
-  <h2 id="known-bugs">NOTES &amp; PLATFORM STATUS <small>0.0.6 ALPHA</small></h2>
+  <h2 id="known-bugs">NOTES &amp; PLATFORM STATUS <small>0.1 BETA</small></h2>
   <ul>
-    <li><b>macOS 0.0.6 alpha installer:</b> distributed unsigned with ad-hoc signed plug-in bundles (follow Apple Support's <i>Privacy &amp; Security → Open Anyway</i> step on first install). Verified offline on Apple silicon (<code>arm64</code>); universal <code>arm64</code> + <code>x86_64</code> binaries included.</li>
-    <li><b>Windows x64:</b> prebuilt binaries are omitted from 0.0.5 onward; compile directly from source with CMake + Visual Studio 2022 + WebView2.</li>
+    <li><b>macOS 0.1 beta installer:</b> distributed unsigned with ad-hoc signed plug-in bundles (follow Apple Support's <i>Privacy &amp; Security → Open Anyway</i> step on first install). Verified offline on Apple silicon (<code>arm64</code>); universal <code>arm64</code> + <code>x86_64</code> binaries included.</li>
+    <li><b>Windows x64:</b> prebuilt binaries are omitted from 0.0.5 onward; compile directly from source with CMake + Visual Studio 2022 + WebView2. 0.1 was not built or tested on Windows.</li>
+    <li><b>Not modelled yet:</b> the click at note-on and a small bump after note-off; the chorus swell in the first ~100 ms of a slow attack is faster than on the unit; attack segments are about 1 dB quieter.</li>
   </ul>
 
-  <h2>NEW IN 0.0.6 <small>MACOS BINARY RELEASE</small></h2>
+  <h2>NEW IN 0.1 <small>CALIBRATED ON THE UNIT</small></h2>
+  <ul>
+    <li><b>Method:</b> every stage fitted on recordings of one Korg Poly-800 and checked on a separate holdout set never used for fitting, against the unit's own repeat spread.</li>
+    <li><b>DCO:</b> level law within 0.1 dB at every level 4–31 (levels 0–3 play the unit's VCA leak), master-clock FM noise, DCO2 phase drawn at each key in DOUBLE.</li>
+    <li><b>VCF, envelopes, MG:</b> keyboard-tracking offset, DEG3 smoothing, envelope DAC smoothing and note-on latency, MG rate, delay law, smoothing and the 7 ms MG → VCF lag.</li>
+    <li><b>Chorus rebuilt from the unit:</b> 256-stage BBD with the measured delay and rate, NE570-type compander, wet filters, BBD clock leak and hiss. Wet level per harmonic within 0.2–0.4 dB (median) of the unit on the holdout.</li>
+    <li><b>Factory programs:</b> 55 Korg programs played on the unit and on PARA agree within 0.13 dB in level and 0.6 dB in spectrum (median).</li>
+    <li><b>Validation:</b> <code>auval</code>, Steinberg VST3 Validator 537/537 and the DSP-SAFETY-LAB hosts pass for both plug-ins. Controls, presets and saved projects are unchanged.</li>
+  </ul>
+
+  <h2>NEW IN 0.0.6</h2>
   <ul>
     <li><b>True peak under 0 dBTP:</b> a transparent look-ahead limiter after the soft-knee stage (8× oversampled detection, 0.97 ceiling). The soft knee bounded samples at 0.94 but a fully saturated EX patch still reached about +0.6 dBTP between samples. Signals that need no limiting pass bit for bit; latency rises from 32 to 79 samples.</li>
     <li><b>Tail reported to the host:</b> CLAP tail, VST3 <code>getTailSamples</code> and AU <code>TailTime</code> now follow the release, delay and reverb settings (up to several minutes), so a bounce no longer cuts a reverb or delay tail.</li>
@@ -83,7 +94,7 @@
   </table>
 
   <h2>MEASUREMENTS</h2>
-  <p>The filter models the measured behaviour of the NJM2069 at the signal level. The chorus models modulation, filtering and envelope-dependent wet gain. BBD noise and clock artefacts are outside the model. The charts below document earlier measurement runs.</p>
+  <p>The filter models the measured behaviour of the NJM2069 at the signal level. The chorus models the BBD delay and rate, the compander, the wet filters, the clock leak and the BBD hiss. The charts below document earlier measurement runs.</p>
   <img class="shot" src="media/charts/dco_heatmap_square.png" alt="DCO harmonic level error">
   <div class="cap">DCO — HARMONIC LEVEL ERROR ENGINE VS UNIT, EVERY FOOTAGE AND MIX, C2–C6 (TARGET 0.1 DB, LIMIT 0.7 DB)</div>
   <img class="shot" src="media/charts/dco_square16_c4.png" alt="DCO waveform and harmonics">

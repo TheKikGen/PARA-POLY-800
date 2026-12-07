@@ -5,7 +5,7 @@
 # The installer is unsigned. The plug-in bundles in its payload are signed ad hoc.
 set -e
 cd "$(dirname "$0")"
-V=0.0.6; OUT=build/out
+V=0.1; OUT=build/out
 W=$(mktemp -d "$PWD/build/.pkg.XXXXXX")
 trap 'rm -rf "$W"' EXIT
 CHOICES=""; OUTLINE=""; REFS=""
@@ -36,12 +36,12 @@ cat > "$W/dist.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>PARA/POLY-800 $V</title>
-    <welcome mime-type="text/plain"><![CDATA[PARA/POLY-800 $V (alpha) - Poly-800 model built from measurements of a real unit.
+    <welcome mime-type="text/plain"><![CDATA[PARA/POLY-800 $V (beta) - Poly-800 model built from measurements of a real unit.
   PARA/POLY-800    the original instrument
   PARA/POLY-800EX  with extensions (poly VCFs, unison, MG1, delay, reverb)
 CLAP, VST3 and AU, installed to /Library/Audio/Plug-Ins.
 
-Version $V keeps the output under 0 dBTP with a transparent true-peak limiter, reports the release and effect tail to the host, starts new instances on preset A-11, and fixes the PARA -> POLY switch burst, delay/reverb after reset, typed parameter values and state validation.
+Version $V recalibrates the sound engine against a Korg Poly-800 unit: DCO levels, envelopes, VCF, modulation and a chorus rebuilt from the unit's BBD and compander, checked on recordings never used for fitting and on 55 factory programs. Controls, presets and saved projects are unchanged.
 
 DSP by mtzvfilm - ig: mtzv_film
 Free software under the GNU GPL v3.0. Not affiliated with or endorsed by Korg Inc.;
