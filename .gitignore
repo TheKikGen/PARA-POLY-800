@@ -76,3 +76,4 @@ __pycache__/
 .env
 .env.*
 *.tmp
+plugin/installed-backup-*/
