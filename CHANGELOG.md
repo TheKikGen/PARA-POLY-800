@@ -1,4 +1,6 @@
-# Unreleased: fixes from the independent audit of 0.1 beta
+# PARA/POLY-800 0.2 beta
+
+Changes since [0.1 beta](https://github.com/mtzvfilm/PARA-POLY-800/tree/v0.1-beta): fixes from the independent audit of 0.1 beta. The instrument sound is unchanged; the EX reverb is unchanged at 48 kHz and now decays the same at other sample rates. Presets and saved projects are unchanged.
 
 - **True-peak limiter counter overflow**: `TruePeakLimiter` counted input samples in an `int` and indexed its rings with `pos % length`. After 2^31 samples (12.4 h at 48 kHz, 47 min at 768 kHz) the signed overflow is undefined and the negative remainders wrote outside the arrays. The counter now wraps at 1056, a common multiple of every ring length, so the output is bit-identical (checked over 10 M samples, about 9700 wraps, under ASan/UBSan). Non-finite input is also zeroed inside the limiter, not only in `Core::render()`.
 - **Reverb damping at high sample rates**: the tank's damping one-pole was applied per sample without scaling, so above 48 kHz the reverb was brighter and rang longer (Cloud, size 99, shimmer full, damping 0: -40 dB instead of -53 dB after 80 s at 192 kHz). Its pole is now scaled from 48 kHz; 48 kHz is unchanged, 96 and 192 kHz decay within about 2 dB of it. The tank stays bounded at full shimmer (peak below 0.96 at 48..192 kHz).
